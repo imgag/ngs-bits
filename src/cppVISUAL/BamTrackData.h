@@ -61,6 +61,7 @@ struct CPPVISUALSHARED_EXPORT BamAlignmentWrapper
 	// BamAlignment alignment; // not stored currently because of data duplication
 	QVector<MismatchInfo> mismatches; // cached mismatches
 	QVector<EventData> events;
+	QVector<QPair<int, int>> methylation_5mc; //genomic position and ML probability
 	Chromosome chr; //Read chromosome resolved from the BAM header.
 	Chromosome mate_chr; //needs to be set on creation, cannot be taken as argument because bam_reader_->chromosome might fail
 

@@ -252,6 +252,37 @@ class CPPNGSSHARED_EXPORT BamAlignment
 		//Returns a integer tag. If the tag is not present, 0 is returned.
 		int tagi(const QByteArray& tag) const;
 
+		//5mC calls as (zero-based BAM sequence position, ML probability 0-255).
+		//Unreported sites and calls without probabilities are omitted.
+		QVector<QPair<int, int>> methylation5mC() const
+		{
+			QVector<QPair<int, int>> calls;
+			if (!containsTags() || !containsBases()) return calls;
+			if (!bam_aux_get(aln_, "MM") && !bam_aux_get(aln_, "Mm")) return calls;
+			hts_base_mod_state* state = hts_base_mod_state_alloc();
+			if (!state) return calls;
+			if (bam_parse_basemod(aln_, state) == 0)
+			{
+				int count = 0;
+				bam_mods_recorded(state, &count);
+				QVector<hts_base_mod> mods(count);
+				int pos = 0;
+				int found = 0;
+				while (count > 0 && (found = bam_next_basemod(aln_, state, mods.data(), count, &pos)) > 0)
+				{
+					for (int i = 0; i < std::min(found, count); ++i)
+					{
+						const auto& mod = mods[i];
+						if (mod.canonical_base == 'C' && (mod.modified_base == 'm' || mod.modified_base == -27551) && mod.qual >= 0)
+							calls.append({pos, mod.qual});
+					}
+				}
+				if (found < 0) calls.clear();
+			}
+			hts_base_mod_state_free(state);
+			return calls;
+		}
+
 		/**************************** MATE functions ****************************/
 
 		//return the mate start position (1-based).

@@ -50,7 +50,7 @@ QList<Parameter> BamAlignmentTrack::getParameters() const
 		Parameter("show secondary alignments", "Display secondary alignments.", ParameterType::BOOL, {}),
 		Parameter("min MQ", "Minimum mapping quality of displayed reads.", ParameterType::INT, {{ConstraintType::MIN, 0}, {ConstraintType::MAX, 255}}),
 		Parameter("group by", "Group reads by different criteria.", ParameterType::STRING, {{ConstraintType::ALLOWED_VALUES, QByteArray("none\tphase\tmate chromosome\tpair orientation")}}),
-		Parameter("color by", "Alignment coloring scheme.", ParameterType::STRING, {{ConstraintType::ALLOWED_VALUES, QByteArray("none\tinsert size\tread strand")}}),
+		Parameter("color by", "Alignment coloring scheme. Methylation 5mC: red for high and blue for low MM/ML probabilities; unreported sites remain gray.", ParameterType::STRING, {{ConstraintType::ALLOWED_VALUES, QByteArray("none\tinsert size\tread strand\tmethylation 5mC")}}),
 		Parameter("visibility range", "Maximum genomic region for which content is displayed (in bases).", ParameterType::INT, {{ConstraintType::MIN, 1}})
 	};
 }
@@ -423,6 +423,25 @@ void BamAlignmentTrack::drawAlignmentAndMismatches(QPainter& painter, const BamA
 		getAlignmentStart(al) > region.end()) return;
 
 	drawAlignment(painter, al, row_y);
+	if (fast_settings_.color_by == "methylation 5mC")
+	{
+		const Viewport viewport = getViewport();
+		painter.save();
+		painter.setClipRect(QRect(viewport.x0, row_y, viewport.usable_width, ROW_HEIGHT));
+		for (const auto& call : al.methylation_5mc)
+		{
+			if (call.first < region.start() || call.first > region.end()) continue;
+			const double probability = call.second / 255.0;
+			const QColor color = probability >= 0.5
+				? QColor(255, qRound(510 * (1 - probability)), qRound(510 * (1 - probability)))
+				: QColor(qRound(510 * probability), qRound(510 * probability), 255);
+			painter.fillRect(QRectF(viewport.genomePosToScreen(call.first), row_y,
+				std::max(1.0f, viewport.pixels_per_base), ROW_HEIGHT), color);
+		}
+		painter.restore();
+		drawInsertions(painter, al, row_y);
+		return;
+	}
 	if (!fast_settings_.show_all_bases) drawMismatches(painter, al, row_y);
 	drawAllBases(painter, al, row_y);
 	drawInsertions(painter, al, row_y);
