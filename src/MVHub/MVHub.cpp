@@ -1153,11 +1153,21 @@ int MVHub::updateHpoTerms(int debug_level)
 				if (hpo_name=="Vitelliform-like macular lesions") hpo_name = "Vitelliform macular lesion"; //renamed
 				if (hpo_name=="Choroideremia") hpo_name = "Chorioretinal scalloped atrophy"; //renamed
 				if (hpo_name=="Hypoplastic left heart") hpo_name = "Hypoplastic left ventricle"; //renamed
+				if (hpo_name=="Abnormal morphology of the choroidal vasculature") hpo_name = "Abnormal choroid morphology"; //obsolete and replaced
+				if (hpo_name=="Abnormality of skin pigmentation") hpo_name = "Abnormal skin pigmentation"; //renamed
+				if (hpo_name=="Elevated circulating amyloid A concentration") hpo_name = "Elevated circulating serum amyloid A concentration"; //renamed
+				if (hpo_name=="Elevated circulating creatine kinase concentration") hpo_name = "Elevated circulating creatine kinase activity"; //renamed
+				if (hpo_name=="Juvenile rheumatoid arthritis") hpo_name = "Juvenile idiopathic arthritis"; //renamed
 
 				//handle terms with accession instead of name (RedCap bug in Ontology handling)
 				if (hpo_name.startsWith("HP:"))
 				{
-					hpo_name = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (hpo_name=="HP:0002438") hpo_name = "HP:0001317"; //obsolete and replaced
+					if (hpo_name=="HP:0007898") hpo_name = "HP:0012231"; //obsolete and replaced
+					if (hpo_name=="HP:0005587") hpo_name = "HP:0001000"; //obsolete and replaced
+
+					QByteArray hpo_name2 = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (!hpo_name2.isEmpty()) hpo_name = hpo_name2;
 				}
 
 				int hpo_db_id = db.phenotypeIdByName(hpo_name, false);

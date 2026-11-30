@@ -50,8 +50,11 @@ public:
 	{
 		QStringList output;
 
-		output << "Variants are normalized accoring to the HGVS 3' rule to assess the effect, i.e. they are moved as far as possible in translation direction.";
-		output << "Note: HGVS consequence calcualtion is only done if the variant is fully inside the transcript region.";
+		output << "Variant effect prediction in the style of VEP: https://www.ensembl.org/Tools/VEP";
+		output << "Why use VcfAnnotateConsequence instead of VEP? It is faster and contains less errors.";
+		output << "Note: Variants are normalized accoring to the HGVS 3' rule to assess the effect, i.e. they are moved as far as possible in translation direction.";
+		output << "Note: HGVS consequence calcualtion is only done if the variant is fully inside the transcript region (extended by max_dist_to_trans).";
+		output << "Note: transcript flags have the following meaning: GB=Gencode basic, GP=Gencode primary, EC=Ensembl canonical, MS=MANE select, MC=MANE plus clinical";
 
 		return output;
 	}
