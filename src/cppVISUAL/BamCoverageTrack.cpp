@@ -73,6 +73,7 @@ void BamCoverageTrack::setTrackData(QSharedPointer<BamTrackData> track_data)
 	{
 		track_data_ = track_data;
 		connect(track_data_.get(), SIGNAL(onDataUpdate()), this, SLOT(dataReady()));
+		connect(track_data_.get(), &BamTrackData::coverageColorChanged, this, [this]() { update(); });
 		track_data_->bindVisibilityRange(settings_);
 		track_data_->bindReadFilters(settings_);
 		dataReady();
@@ -112,6 +113,14 @@ void BamCoverageTrack::storeCoverage()
 
 		if ((fast_settings_.show_soft_clipped_bases ? al.endWithSoftClip() : al.end()) < region.start()) continue;
 		if ((fast_settings_.show_soft_clipped_bases ? al.startWithSoftClip() : al.start()) > region.end()) continue;
+
+		for (const auto& call : al.methylation_5mc)
+		{
+			const int idx = call.first - region.start();
+			if (idx < 0 || idx >= coverage_.length()) continue;
+			if (call.second >= 128) ++coverage_[idx].methylated_count;
+			else ++coverage_[idx].unmethylated_count;
+		}
 
 		foreach (const auto& data, al.getEvents())
 		{
@@ -220,6 +229,7 @@ void BamCoverageTrack::drawCoverage(QPainter& painter)
 {
 	const BedLine& region = viewer_->region();
 	const Viewport& viewport = getViewport();
+	const bool methylation = track_data_ && track_data_->colorCoverageByMethylation();
 
 	int draw_height = height();
 
@@ -242,12 +252,29 @@ void BamCoverageTrack::drawCoverage(QPainter& painter)
 		float norm = (float)total_count/max_coverage_;
 		int bar_h = norm * draw_height;
 
-		if (!cov.is_variant)
+		if (methylation)
+		{
+			//BAM sequence is reference-oriented: reverse-strand cytosines appear as G.
+			const int eligible_count = cov.forward_c + cov.reverse_g;
+			const int blue_height = eligible_count > 0 ? qRound(bar_h * (double)cov.unmethylated_count / eligible_count) : 0;
+			const int red_end = eligible_count > 0 ? qRound(bar_h * (double)(cov.unmethylated_count + cov.methylated_count) / eligible_count) : 0;
+			const auto draw_segment = [&](int bottom, int top, const QColor& color)
+			{
+				if (top <= bottom) return;
+				painter.fillRect(pX, draw_height - top, dX, top - bottom, color);
+			};
+			draw_segment(0, blue_height, Qt::blue);
+			draw_segment(blue_height, red_end, Qt::red);
+			draw_segment(red_end, bar_h, Qt::gray);
+		}
+		else if (!cov.is_variant)
 		{
 			painter.setBrush(Qt::gray);
 			painter.drawRect(pX, draw_height - bar_h, dX, bar_h);
 		}
 	}
+
+	if (methylation) return;
 
 	// second pass for variants s.t. they are always drawn on top
 	for (int idx =0; idx < region.length(); ++idx)

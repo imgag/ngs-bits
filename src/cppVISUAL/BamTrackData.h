@@ -231,6 +231,13 @@ public:
 	void setVisibilityRange(int range);
 	// Synchronizes read filters between alignment and coverage tracks for this file.
 	void bindReadFilters(ParameterList& parameters);
+	bool colorCoverageByMethylation() const { return color_coverage_by_methylation_; }
+	void setColorCoverageByMethylation(bool enabled)
+	{
+		if (color_coverage_by_methylation_ == enabled) return;
+		color_coverage_by_methylation_ = enabled;
+		emit coverageColorChanged();
+	}
 
 signals:
 	// void onDataChange();
@@ -238,6 +245,7 @@ signals:
 	void onFullLoad();
 	void visibilityRangeChanged(int range);
 	void readFilterChanged(const QByteArray& name, const QVariant& value);
+	void coverageColorChanged();
 
 public slots:
 	void updateRegion();
@@ -248,6 +256,7 @@ private:
 	int visibility_range_;
 	QHash<QByteArray, QVariant> read_filters_{{"show soft-clipped bases", false}, {"show secondary alignments", true}, {"min MQ", 0}};
 	bool syncing_read_filters_ = false;
+	bool color_coverage_by_methylation_ = false;
 	QSharedPointer<BamReader> bam_reader_;
 	bool paired_end_ = false;
 	QVector<BamAlignmentWrapper> alignments_;

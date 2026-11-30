@@ -30,6 +30,7 @@ BamAlignmentTrack::BamAlignmentTrack(QWidget* parent, QString file_path, QString
 	connect(&settings_, &ParameterList::parameterChanged, this, [this]()
 	{
 		if (track_data_) track_data_->setVisibilityRange(fast_settings_.visibility_range);
+		if (track_data_) track_data_->setColorCoverageByMethylation(fast_settings_.color_by == "methylation 5mC");
 		if (track_data_ && isCurrentRegionValid())
 		{
 			makePairs();
@@ -85,6 +86,7 @@ void BamAlignmentTrack::setTrackData(QSharedPointer<BamTrackData> track_data)
 	connect(track_data_.get(), SIGNAL(onFullLoad()), this, SLOT(fullLoad()));
 	track_data_->bindVisibilityRange(settings_);
 	track_data_->bindReadFilters(settings_);
+	track_data_->setColorCoverageByMethylation(fast_settings_.color_by == "methylation 5mC");
 	dataReady();
 }
 
@@ -650,7 +652,7 @@ void BamAlignmentTrack::drawInsertions(QPainter& painter, const BamAlignmentWrap
 		if (data.genome_pos < region.start() || qint64(data.genome_pos) > qint64(region.end()) + 1) continue;
 		const double center = viewport.genomePosToScreen(data.genome_pos);
 		const QString length = QString::number(data.length);
-		double marker_width = std::clamp(double(viewport.pixels_per_base) * 0.5, 4.0, 12.0);
+		double marker_width = std::clamp(double(viewport.pixels_per_base) * 0.5, 1.0, 12.0);
 		if (show_length) marker_width = std::max(marker_width, std::ceil(metrics.horizontalAdvance(length)) + 4);
 		const QRectF marker(center - marker_width / 2, row_y, marker_width, ROW_HEIGHT);
 		painter.fillRect(marker, QColor(140, 0, 200));
