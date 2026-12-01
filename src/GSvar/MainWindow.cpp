@@ -2813,12 +2813,12 @@ void MainWindow::loadFile(QString filename, bool show_only_error_issues)
 				QMessageBox::warning(this, "Error loading SVs", e.message());
 				svs_.clear();
 			}
+			Log::perf("Loading SV list took ", timer);
 		}
 		else
 		{
 			svs_.clear();
 		}
-		Log::perf("Loading SV list took ", timer);
 
 
 		//load REs

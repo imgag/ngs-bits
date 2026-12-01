@@ -428,11 +428,6 @@ void BedpeFile::loadHeaderOnly(const QString& file_name)
 	parseHeader(file);
 }
 
-bool BedpeFile::isValid() const
-{
-	return !filename_.isEmpty();
-}
-
 int BedpeFile::annotationIndexByName(const QByteArray& name, bool error_on_mismatch) const
 {
 	QList<int> matches;

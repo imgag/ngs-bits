@@ -3714,6 +3714,93 @@ BedpeLine NGSD::structuralVariant(int sv_id, StructuralVariantType type, const B
 	return sv;
 }
 
+BedpeLine NGSD::structuralVariant(int sv_id, StructuralVariantType type)
+{
+	BedpeLine sv;
+
+	// get DEL, DUP or INV
+	if (type == StructuralVariantType::DEL || type == StructuralVariantType::DUP || type == StructuralVariantType::INV)
+	{
+		// define pos varaibles
+		Chromosome chr1, chr2;
+		int start1, start2, end1, end2;
+
+		// get correct sv table
+		QByteArray table;
+		switch (type)
+		{
+			case StructuralVariantType::DEL:
+				table = "sv_deletion";
+				break;
+			case StructuralVariantType::DUP:
+				table = "sv_duplication";
+				break;
+			case StructuralVariantType::INV:
+				table = "sv_inversion";
+				break;
+			default:
+				THROW(FileParseException, "Invalid structural variant type!");
+				break;
+		}
+
+		// get SV from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `" + table + "` WHERE id=" + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table '" + table + "'!" );
+		query.next();
+		chr1 = Chromosome(query.value("chr").toByteArray());
+		chr2 = Chromosome(query.value("chr").toByteArray());
+		start1 = query.value("start_min").toInt();
+		end1 = query.value("start_max").toInt();
+		start2 = query.value("end_min").toInt();
+		end2 = query.value("end_max").toInt();
+
+		// create SV
+		sv = BedpeLine(chr1, start1, end1, chr2, start2, end2, type, QByteArrayList());
+	}
+	else if (type == StructuralVariantType::INS)
+	{
+		// get INS from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `sv_insertion` WHERE id = " + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table 'sv_insertion'!" );
+		query.next();
+		Chromosome chr = Chromosome(query.value("chr").toByteArray());
+		int pos = query.value("pos").toInt();
+		int pos_upper = pos + query.value("ci_upper").toInt();
+
+		// create SV
+		sv = BedpeLine(chr, pos, pos_upper, chr, pos, pos, type, QByteArrayList());
+	}
+	else if (type == StructuralVariantType::BND)
+	{
+		// define pos varaibles
+		Chromosome chr1, chr2;
+		int start1, start2, end1, end2;
+
+		// get SV from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `sv_translocation` WHERE id = " + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table 'sv_translocation'!" );
+		query.next();
+		chr1 = Chromosome(query.value("chr1").toByteArray());
+		chr2 = Chromosome(query.value("chr2").toByteArray());
+		start1 = query.value("start1").toInt();
+		end1 = query.value("end1").toInt();
+		start2 = query.value("start2").toInt();
+		end2 = query.value("end2").toInt();
+
+		// create SV
+		sv = BedpeLine(chr1, start1, end1, chr2, start2, end2, type, QByteArrayList());
+	}
+	else
+	{
+		THROW(ArgumentException, "Invalid structural variant type!");
+	}
+
+	return sv;
+}
+
 QString NGSD::svTableName(StructuralVariantType type)
 {
 	switch (type)
