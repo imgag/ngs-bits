@@ -12,7 +12,7 @@ class CPPNGSDSHARED_EXPORT LoginManager
 public:
 	//Returns user login from NGSD
 	static QString userLogin();
-	//Returns the full user name from NGSD
+	//Returns the full user name from NGSD (first and last name)
 	static QString userName();
 	//Returns user ID from NGSD
 	static int userId();

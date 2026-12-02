@@ -105,7 +105,6 @@ QString LoginManager::userLogin()
 	return instance().user_login_;
 }
 
-
 QString LoginManager::userName()
 {
 	return instance().user_name_;
