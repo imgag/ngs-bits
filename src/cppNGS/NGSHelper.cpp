@@ -522,6 +522,23 @@ const QMap<QByteArray, ImprintingInfo>& NGSHelper::imprintingGenes()
 	return output;
 }
 
+GeneSet &NGSHelper::episignatureGenes()
+{
+	static GeneSet output;
+
+	//init
+	if (output.isEmpty())
+	{
+		QStringList genes = Helper::loadTextFile(":/Resources/episignature_genes.tsv", true, '#', true);
+		foreach(const QString& gene, genes)
+		{
+			output << gene.toUtf8();
+		}
+	}
+
+	return output;
+}
+
 void NGSHelper::parseRegion(const QString& text, Chromosome& chr, int& start, int& end, bool allow_chr_only)
 {
 	//split

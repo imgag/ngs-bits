@@ -32,7 +32,7 @@ public:
 	//Returns the genome build used by GSvar.
 	static QString buildAsString(bool grch=false);
 
-	//colors imprinting and non-haploinsufficiency genes.
+	//colors imprinting, epi-signature, pseudogene and non-haploinsufficiency genes.
 	static void colorGeneItem(QTableWidgetItem* item, const GeneSet& genes);
 	//colors QC metric item background. Returns if the item was assigned a background color.
 	static void colorQcItem(QTableWidgetItem* item, const QString& qc_class);
