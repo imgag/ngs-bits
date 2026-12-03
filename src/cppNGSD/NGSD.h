@@ -323,7 +323,6 @@ struct CPPNGSDSHARED_EXPORT SampleData
 	QString received_by;
 	QString order_date;
 	QString sampling_date;
-	QList<SampleGroup> sample_groups;
 };
 
 ///Sample disease information.

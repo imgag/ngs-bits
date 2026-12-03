@@ -828,14 +828,6 @@ SampleData NGSD::getSampleData(const QString& sample_id)
 		output.sampling_date = sampling_date.toDate().toString("dd.MM.yyyy");
 	}
 
-	//sample groups
-	SqlQuery group_query = getQuery();
-	group_query.exec("SELECT sg.name, sg.comment FROM sample_group sg, nm_sample_sample_group nm WHERE sg.id=nm.sample_group_id AND nm.sample_id=" + sample_id);
-	while(group_query.next())
-	{
-		output.sample_groups << SampleGroup{ group_query.value(0).toString(), group_query.value(0).toString() };
-	}
-
 	return output;
 }
 
