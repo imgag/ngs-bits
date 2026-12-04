@@ -906,22 +906,6 @@ CREATE  TABLE IF NOT EXISTS `processed_sample_qc`
 ENGINE = InnoDB
 DEFAULT CHARACTER SET = utf8;
 
-
--- -----------------------------------------------------
--- Table `sample_group`
--- -----------------------------------------------------
-CREATE  TABLE IF NOT EXISTS `sample_group`
-(
-  `id` INT(11) NOT NULL AUTO_INCREMENT,
-  `name` VARCHAR(45) NOT NULL,
-  `comment` TEXT NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE INDEX `name_UNIQUE` (`name` ASC)
-)
-ENGINE = InnoDB
-DEFAULT CHARACTER SET = utf8;
-
-
 -- -----------------------------------------------------
 -- Table `nm_sample_sample_group`
 -- -----------------------------------------------------
