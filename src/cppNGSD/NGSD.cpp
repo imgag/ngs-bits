@@ -6638,7 +6638,7 @@ GeneSet NGSD::phenotypeToGenesbySourceAndEvidence(int id, QSet<PhenotypeSource> 
 			restricted_relations = true;
 		}
 
-		if (allowed_evidences.size() > 0 && allowed_evidences.count() < Phenotype::allEvidenceValues(false).count())
+		if (allowed_evidences.size() > 0 && allowed_evidences.count() < Phenotype::allEvidenceValues().count())
 		{
 			query += " and (";
 

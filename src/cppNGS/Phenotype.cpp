@@ -12,12 +12,9 @@ QSet<PhenotypeSource> Phenotype::allSourceValues()
 	return QSet<PhenotypeSource>{PhenotypeSource::HPO, PhenotypeSource::OMIM, PhenotypeSource::CLINVAR, PhenotypeSource::G2P, PhenotypeSource::HGMD, PhenotypeSource::GENCC};
 }
 
-QSet<PhenotypeEvidenceLevel> Phenotype::allEvidenceValues(bool include_against)
+QSet<PhenotypeEvidenceLevel> Phenotype::allEvidenceValues()
 {
 	QSet<PhenotypeEvidenceLevel> output {PhenotypeEvidenceLevel::NA, PhenotypeEvidenceLevel::LOW, PhenotypeEvidenceLevel::MEDIUM, PhenotypeEvidenceLevel::HIGH};
-
-	if (include_against) output << PhenotypeEvidenceLevel::AGAINST;
-
 	return output;
 }
 
@@ -27,8 +24,6 @@ QString Phenotype::evidenceToString(const PhenotypeEvidenceLevel& e)
 	{
 		case PhenotypeEvidenceLevel::NA:
 			return "n/a";
-		case PhenotypeEvidenceLevel::AGAINST:
-			return "against";
 		case PhenotypeEvidenceLevel::LOW:
 			return "low";
 		case PhenotypeEvidenceLevel::MEDIUM:
@@ -43,11 +38,7 @@ QString Phenotype::evidenceToString(const PhenotypeEvidenceLevel& e)
 PhenotypeEvidenceLevel Phenotype::evidenceFromString(QString e)
 {
 	e = e.toLower().trimmed();
-	if  (e=="against")
-	{
-		return PhenotypeEvidenceLevel::AGAINST;
-	}
-	else if (e=="n/a")
+	if (e=="n/a")
 	{
 		return PhenotypeEvidenceLevel::NA;
 	}

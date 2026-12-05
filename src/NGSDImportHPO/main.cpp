@@ -15,6 +15,7 @@ public:
 	{
 	}
 
+	//TODO Marc: support MONDO disease ontology, e.g. as fallback for G2P (it is also possible to map MONDO to OMIM)
 	virtual void setup()
 	{
 		setDescription("Imports HPO terms and gene-phenotype relations into the NGSD.");
@@ -451,6 +452,8 @@ public:
 			QByteArray disease_num = parts[6].trimmed();
 			QByteArray disease = "OMIM:" + parts[6].trimmed();
 			QByteArray g2p_evi = parts[10].trimmed();
+			//ntradictory or refuted entries must not result in positive HPO-gene relations
+			if (g2p_evi == "disputed" || g2p_evi == "refuted") continue;
 			PhenotypeEvidenceLevel evidence = translateD2GEvidence(g2p_evi);
 			QByteArrayList hpo_terms = parts[17].trimmed().split(';');
 
@@ -599,8 +602,11 @@ public:
 
 			//parse evidence level
 			QByteArray gencc_evi = parts[9].trimmed();
+			// NGSD has no negative evidence level; exclude negative GenCC assertions.
+			if (gencc_evi == "Disputed" || gencc_evi == "Disputed Evidence" || gencc_evi == "Refuted" || gencc_evi == "Refuted Evidence") continue;
+
 			PhenotypeEvidenceLevel evidence = translateGenccEvidence(gencc_evi, line);
-			if (evidence == PhenotypeEvidenceLevel::NA || evidence == PhenotypeEvidenceLevel::AGAINST)
+			if (evidence == PhenotypeEvidenceLevel::NA)
 			{
 				++c_no_evidence;
 				continue;
@@ -722,17 +728,9 @@ public:
 		{
 			return PhenotypeEvidenceLevel::NA;
 		}
-		else if (gencc_evi == "Animal")
+		else if (gencc_evi == "Animal" || gencc_evi == "Animal Model Only")
 		{
 			return PhenotypeEvidenceLevel::LOW;
-		}
-		else if (gencc_evi == "Refuted" || gencc_evi == "Refuted Evidence")
-		{
-			return PhenotypeEvidenceLevel::AGAINST;
-		}
-		else if (gencc_evi == "Disputed" || gencc_evi == "Disputed Evidence")
-		{
-			return PhenotypeEvidenceLevel::AGAINST;
 		}
 		else if (gencc_evi == "Limited")
 		{
