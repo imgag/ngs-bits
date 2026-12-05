@@ -6886,12 +6886,6 @@ void MainWindow::variantRanking()
 		VariantScores::annotate(variants_, result, true);
 		ui_.filters->reset(true);
 		ui_.filters->setFilter("GSvar score/rank");
-
-		//show warnings
-		if (result.warnings.count()>0)
-		{
-			QMessageBox::warning(this, title, "Please note the following warnings:\n" + result.warnings.join("\n"));
-		}
 	}
 	catch(Exception& e)
 	{
