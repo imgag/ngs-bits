@@ -385,18 +385,17 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 		//TODO count only if disease/phenotype match?
 		//disease association: ClinVar variant
 		double clinvar_score = 0.0;
-		QByteArrayList clinvar = v.annotations()[i_clinvar].trimmed().split(';');
+		QByteArrayList clinvar = v.annotations()[i_clinvar].trimmed().toLower().split(';');
 		for (const QByteArray& entry : std::as_const(clinvar))
 		{
 			if (entry.contains("likely pathogenic"))
 			{
 				clinvar_score = std::max(clinvar_score, 0.5);
 			}
-			else if (entry.contains("pathogenic"))
+			else if (entry.contains("pathogenic") && !entry.contains("conflicting"))
 			{
 				clinvar_score = std::max(clinvar_score, 1.0);
 			}
-
 		}
 		if (clinvar_score>0)
 		{
