@@ -251,6 +251,10 @@ class CPPNGSSHARED_EXPORT BamAlignment
 		void addTag(const QByteArray& tag, char type, const QByteArray& data);
 		//Returns a integer tag. If the tag is not present, 0 is returned.
 		int tagi(const QByteArray& tag) const;
+		//Sets an integer tag. If the tag is already present, its value is replaced.
+		void setTagInt(const QByteArray& tag, int value);
+		//Removes a tag. Nothing happens if the tag is not present.
+		void removeTag(const QByteArray& tag);
 
 		//5mC calls as (zero-based BAM sequence position, ML probability 0-255).
 		//Unreported sites and calls without probabilities are omitted.

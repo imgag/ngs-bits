@@ -327,6 +327,23 @@ int BamAlignment::tagi(const QByteArray& tag) const
 	return i;
 }
 
+void BamAlignment::setTagInt(const QByteArray& tag, int value)
+{
+	if (bam_aux_update_int(aln_, tag.constData(), value)!=0)
+	{
+		THROW(FileAccessException, "Could not set tag '" + tag + "' to value " + QString::number(value) + " in alignment.");
+	}
+}
+
+void BamAlignment::removeTag(const QByteArray& tag)
+{
+	uint8_t* data = bam_aux_get(aln_, tag.constData());
+	if (data!=nullptr && bam_aux_del(aln_, data)!=0)
+	{
+		THROW(FileAccessException, "Could not remove tag '" + tag + "' from alignment.");
+	}
+}
+
 void BamAlignment::addTag(const QByteArray& tag, char type, const QByteArray& value)
 {
 	if (bam_aux_append(aln_, tag, type, value.length()+1, reinterpret_cast<const unsigned char*>(value.constData()))==-1)
