@@ -15,20 +15,21 @@ public:
 	{
 	}
 
+	//TODO Marc: support MONDO disease ontology, e.g. as fallback for G2P (it is also possible to map MONDO to OMIM)
 	virtual void setup()
 	{
 		setDescription("Imports HPO terms and gene-phenotype relations into the NGSD.");
-		addInfile("obo", "HPO ontology file from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-02-16/hp.obo", false);
-		addInfile("anno", "HPO annotations file from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-02-16/phenotype_to_genes.txt", false);
+		addInfile("obo", "HPO ontology file from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/hp.obo", false);
+		addInfile("anno", "HPO annotations file from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/phenotype_to_genes.txt", false);
 
 		//optional
 		addInfile("omim", "OMIM 'morbidmap.txt' file for additional disease-gene information, from https://omim.org/downloads/", true);
 		addInfile("omim_genes", "OMIM 'mim2gene.txt' file for additional disease-gene information, from https://omim.org/downloads/", true);
-		addInfile("clinvar", "ClinVar VCF file for additional disease-gene information. Download and unzip from https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260329.vcf.gz", true);
-		addInfile("hgmd", "HGMD phenbase file (Manually download 'hgmd_phenbase-2026.1.dump.gz').", true);
-		addInfile("hpophen", "HPO 'phenotype.hpoa' file for additional phenotype-disease evidence information. Download from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-02-16/phenotype.hpoa", true);
+		addInfile("clinvar", "ClinVar VCF file for additional disease-gene information. Download and unzip from https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20261108.vcf.gz", true);
+		addInfile("hgmd", "HGMD phenbase file (Manually download 'hgmd_phenbase-2026.3.dump.gz').", true);
+		addInfile("hpophen", "HPO 'phenotype.hpoa' file for additional phenotype-disease evidence information. Download from https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/phenotype.hpoa", true);
 		addInfile("gencc", "gencc 'gencc-submissions.tsv' file for additional disease-gene evidence information. (Manually download from https://search.thegencc.org/download).", true);
-		addInfile("g2p", "DDG2P file for additional gene-disease-phenotype evidence information. Download from http://ftp.ebi.ac.uk/pub/databases/gene2phenotype/G2P_data_downloads/2026_03_28/allG2P_2026-03-28.csv.gz", true);
+		addInfile("g2p", "DDG2P file for additional gene-disease-phenotype evidence information. Download from http://ftp.ebi.ac.uk/pub/databases/gene2phenotype/G2P_data_downloads/2026_10_28/allG2P_2026-10-28.csv.gz", true);
 		addFlag("test", "Uses the test database instead of on the production database.");
 		addFlag("force", "If set, overwrites old data.");
 		addFlag("debug", "Enables debug output.");
@@ -451,6 +452,8 @@ public:
 			QByteArray disease_num = parts[6].trimmed();
 			QByteArray disease = "OMIM:" + parts[6].trimmed();
 			QByteArray g2p_evi = parts[10].trimmed();
+			//ntradictory or refuted entries must not result in positive HPO-gene relations
+			if (g2p_evi == "disputed" || g2p_evi == "refuted") continue;
 			PhenotypeEvidenceLevel evidence = translateD2GEvidence(g2p_evi);
 			QByteArrayList hpo_terms = parts[17].trimmed().split(';');
 
@@ -599,8 +602,11 @@ public:
 
 			//parse evidence level
 			QByteArray gencc_evi = parts[9].trimmed();
+			// NGSD has no negative evidence level; exclude negative GenCC assertions.
+			if (gencc_evi == "Disputed" || gencc_evi == "Disputed Evidence" || gencc_evi == "Refuted" || gencc_evi == "Refuted Evidence") continue;
+
 			PhenotypeEvidenceLevel evidence = translateGenccEvidence(gencc_evi, line);
-			if (evidence == PhenotypeEvidenceLevel::NA || evidence == PhenotypeEvidenceLevel::AGAINST)
+			if (evidence == PhenotypeEvidenceLevel::NA)
 			{
 				++c_no_evidence;
 				continue;
@@ -722,17 +728,9 @@ public:
 		{
 			return PhenotypeEvidenceLevel::NA;
 		}
-		else if (gencc_evi == "Animal")
+		else if (gencc_evi == "Animal" || gencc_evi == "Animal Model Only")
 		{
 			return PhenotypeEvidenceLevel::LOW;
-		}
-		else if (gencc_evi == "Refuted" || gencc_evi == "Refuted Evidence")
-		{
-			return PhenotypeEvidenceLevel::AGAINST;
-		}
-		else if (gencc_evi == "Disputed" || gencc_evi == "Disputed Evidence")
-		{
-			return PhenotypeEvidenceLevel::AGAINST;
 		}
 		else if (gencc_evi == "Limited")
 		{

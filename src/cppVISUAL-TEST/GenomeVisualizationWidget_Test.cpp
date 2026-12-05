@@ -1109,6 +1109,94 @@ private slots:
 		}
 	}
 
+	void bamMethylation5mC()
+	{
+		writeFile("methylation.sam", "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr22\tLN:100\n"
+			"forward\t0\tchr22\t10\t60\t1S2M1I1M1D2M\t*\t0\t0\tCCCCCCC\tIIIIIII\tMM:Z:C+mh?,0,0,0,0,0,0,0;\tML:B:C,255,0,255,0,0,255,255,0,255,0,0,255,255,0\n"
+			"reverse\t16\tchr22\t30\t60\t3M\t*\t0\t0\tGGG\tIII\tMM:Z:C+m?,0,1;\tML:B:C,255,0\n"
+			"unknown\t0\tchr22\t40\t60\t3M\t*\t0\t0\tCCC\tIII\tMM:Z:C+m?,0;\n"
+			"mixed_high\t0\tchr22\t50\t60\t1M\t*\t0\t0\tC\tI\tMM:Z:C+m?,0;\tML:B:C,128\n"
+			"mixed_low\t0\tchr22\t50\t60\t1M\t*\t0\t0\tC\tI\tMM:Z:C+m?,0;\tML:B:C,127\n"
+			"mixed_unknown\t0\tchr22\t50\t60\t1M\t*\t0\t0\tC\tI\n"
+			"forward_methylated\t0\tchr22\t60\t60\t1M\t*\t0\t0\tC\tI\tMM:Z:C+m?,0;\tML:B:C,255\n"
+			"reverse_ineligible\t16\tchr22\t60\t60\t1M\t*\t0\t0\tC\tI\n"
+			"reverse_unmethylated\t16\tchr22\t62\t60\t1M\t*\t0\t0\tG\tI\tMM:Z:C+m?,0;\tML:B:C,0\n"
+			"forward_ineligible\t0\tchr22\t62\t60\t1M\t*\t0\t0\tG\tI\n"
+			"reverse_methylated\t16\tchr22\t64\t60\t1M\t*\t0\t0\tG\tI\tMM:Z:C+m?,0;\tML:B:C,255\n"
+			"reverse_unknown\t16\tchr22\t64\t60\t1M\t*\t0\t0\tG\tI\n"
+			"forward_ineligible2\t0\tchr22\t64\t60\t1M\t*\t0\t0\tG\tI\n");
+		BamReader reader(data_.filePath("methylation.sam"));
+		BamAlignment al;
+		QVERIFY(reader.getNextAlignment(al));
+		BamAlignmentWrapper forward(al);
+		forward.storeCigarData(al, Sequence(QByteArray(100, 'A')), 1);
+		const QVector<QPair<int,int>> expected{{10,255},{11,0},{12,255},{14,0},{15,255}};
+		QCOMPARE(forward.methylation_5mc, expected);
+		QVERIFY(reader.getNextAlignment(al));
+		BamAlignmentWrapper reverse(al);
+		reverse.storeCigarData(al, Sequence(QByteArray(100, 'A')), 1);
+		const QVector<QPair<int,int>> expected_reverse{{30,0},{32,255}};
+		QCOMPARE(reverse.methylation_5mc, expected_reverse);
+		QVERIFY(reader.getNextAlignment(al));
+		QVERIFY(al.methylation5mC().isEmpty());
+		{
+			BamReader source(data_.filePath("methylation.sam"));
+			BamWriter writer(data_.filePath("methylation.bam"));
+			writer.writeHeader(source);
+			while (source.getNextAlignment(al)) writer.writeAlignment(al);
+		}
+		QCOMPARE(sam_index_build(data_.filePath("methylation.bam").toUtf8().constData(), 0), 0);
+		QScopedPointer<BamAlignmentTrack> track(BamAlignmentTrack::createTrack(view_.data(), data_.filePath("methylation.bam"), "5mC"));
+		QVERIFY(track);
+		track->parameters().setString("color by", "methylation 5mC");
+		track->parameters().setBool("show all bases", true);
+		track->resize(SharedData::settings().label_width + 4 + 800, 100);
+		QImage image(track->size(), QImage::Format_ARGB32);
+		track->render(&image);
+		const int x0 = SharedData::settings().label_width + 2;
+		bool red = false, blue = false;
+		for (int y = 0; y < image.height(); ++y)
+		{
+			red |= image.pixelColor(x0 + 95, y) == QColor(Qt::red);
+			blue |= image.pixelColor(x0 + 105, y) == QColor(Qt::blue);
+		}
+		QVERIFY(red);
+		QVERIFY(blue);
+
+		QScopedPointer<BamCoverageTrack> coverage(BamCoverageTrack::createTrack(view_.data(), data_.filePath("methylation.bam"), "coverage"));
+		QVERIFY(coverage);
+		coverage->resize(track->size());
+		QImage coverage_image(coverage->size(), QImage::Format_ARGB32);
+		coverage->render(&coverage_image);
+		QCOMPARE(coverage_image.pixelColor(x0 + 95, 95), QColor(Qt::red));
+		QCOMPARE(coverage_image.pixelColor(x0 + 105, 95), QColor(Qt::blue));
+		QCOMPARE(coverage_image.pixelColor(x0 + 305, 95), QColor(Qt::gray)); // Unreported reverse-strand site.
+		QCOMPARE(coverage_image.pixelColor(x0 + 395, 95), QColor(Qt::gray)); // No ML probabilities.
+		QCOMPARE(coverage_image.pixelColor(x0 + 495, 95), QColor(Qt::blue));
+		QCOMPARE(coverage_image.pixelColor(x0 + 495, 85), QColor(Qt::red));
+		QCOMPARE(coverage_image.pixelColor(x0 + 495, 75), QColor(Qt::gray));
+		for (int y = 70; y < 100; ++y)
+		{
+			const QColor expected = y < 80 ? QColor(Qt::gray) : (y < 90 ? QColor(Qt::red) : QColor(Qt::blue));
+			QCOMPARE(coverage_image.pixelColor(x0 + 495, y), expected);
+		}
+		for (int y = 80; y < 100; ++y)
+		{
+			QCOMPARE(coverage_image.pixelColor(x0 + 595, y), QColor(Qt::red));
+			QCOMPARE(coverage_image.pixelColor(x0 + 615, y), QColor(Qt::blue));
+		}
+		for (int y = 70; y < 100; ++y)
+		{
+			QCOMPARE(coverage_image.pixelColor(x0 + 635, y), y < 85 ? QColor(Qt::gray) : QColor(Qt::red));
+		}
+		track->parameters().setString("color by", "none");
+		coverage->render(&coverage_image);
+		QCOMPARE(coverage_image.pixelColor(x0 + 95, 95), QColor(Qt::blue)); // SNP coloring restored.
+		track->parameters().setString("color by", "methylation 5mC");
+		coverage->render(&coverage_image);
+		QCOMPARE(coverage_image.pixelColor(x0 + 95, 95), QColor(Qt::red));
+	}
+
 	void bamVisibilityRangeIsSharedAndControlsLoading()
 	{
 		const QList<Parameter> original_settings = SharedData::parameters().parameters();

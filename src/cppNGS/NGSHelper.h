@@ -83,6 +83,8 @@ public:
 
 	///Returns a map if imprinted genes and inherited allele.
 	static const QMap<QByteArray, ImprintingInfo>& imprintingGenes();
+	///Returns a list of genes with known epi-signatures.
+	static GeneSet& episignatureGenes();
 
 	///Parses a chromosomal region from the given text. Throws an error, if the region is not valid.
 	static void parseRegion(const QString& text, Chromosome& chr, int& start, int& end, bool allow_chr_only = false);

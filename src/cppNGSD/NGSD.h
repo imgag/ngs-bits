@@ -323,7 +323,6 @@ struct CPPNGSDSHARED_EXPORT SampleData
 	QString received_by;
 	QString order_date;
 	QString sampling_date;
-	QList<SampleGroup> sample_groups;
 };
 
 ///Sample disease information.
@@ -983,9 +982,10 @@ public:
 	int addSv(int callset_id, const BedpeLine& structuralVariant, const BedpeFile& svs);
 	///Returns the NGSD ID for a SV. Returns '' or throws an exception if the ID cannot be determined.
 	QString svId(const BedpeLine& sv, int callset_id, const BedpeFile& svs, bool throw_if_fails = true);
-	///Returns the SV corresponding to the given identifiers or throws an exception if the ID does not exist.
-	///		'no_annotation' will only return the SV position
+	///Returns the SV corresponding to the given identifiers or throws an exception if the ID does not exist. 'no_annotation' will only return the SV position and genotype, but no other annotations.
 	BedpeLine structuralVariant(int sv_id, StructuralVariantType type, const BedpeFile& svs, bool no_annotation = false, int* callset_id = 0);
+	///Returns the SV corresponding to the given identifiers without any annotations.
+	BedpeLine structuralVariant(int sv_id, StructuralVariantType type);
 	///Returns the SQL table name for a given StructuralVariantType
 	static QString svTableName(StructuralVariantType type);
 

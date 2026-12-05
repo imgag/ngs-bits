@@ -24,7 +24,7 @@ public:
 		setDescription("Adds transcript-specific consequence predictions to a VCF file.");
 		setExtendedDescription(extendedDescription());
 		addInfile("in", "Input VCF file to annotate.", false);
-		addInfile("gff", "Ensembl-style GFF file with transcripts, e.g. from https://ftp.ensembl.org/pub/release-115/gff3/homo_sapiens/Homo_sapiens.GRCh38.115.gff3.gz.", false);
+		addInfile("gff", "Ensembl-style GFF file with transcripts, e.g. from https://ftp.ensembl.org/pub/release-116/gff3/homo_sapiens/Homo_sapiens.GRCh38.116.gff3.gz.", false);
 
 		//optional
 		addInfile("ref", "Reference genome FASTA file. If unset 'reference_genome' from the 'settings.ini' file is used.", true, false);
@@ -50,8 +50,11 @@ public:
 	{
 		QStringList output;
 
-		output << "Variants are normalized accoring to the HGVS 3' rule to assess the effect, i.e. they are moved as far as possible in translation direction.";
-		output << "Note: HGVS consequence calcualtion is only done if the variant is fully inside the transcript region.";
+		output << "Variant effect prediction in the style of VEP: https://www.ensembl.org/Tools/VEP";
+		output << "Why use VcfAnnotateConsequence instead of VEP? It is faster and contains less errors.";
+		output << "Note: Variants are normalized accoring to the HGVS 3' rule to assess the effect, i.e. they are moved as far as possible in translation direction.";
+		output << "Note: HGVS consequence calcualtion is only done if the variant is fully inside the transcript region (extended by max_dist_to_trans).";
+		output << "Note: transcript flags have the following meaning: GB=Gencode basic, GP=Gencode primary, EC=Ensembl canonical, MS=MANE select, MC=MANE plus clinical";
 
 		return output;
 	}

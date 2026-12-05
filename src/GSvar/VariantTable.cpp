@@ -601,7 +601,7 @@ void VariantTable::updateTable(VariantList& variants, const FilterResult& filter
                 item->setBackground(QBrush(QColor(Qt::red)));
 				is_warning_line = true;
 			}
-			else if (anno_index==i_clinvar && anno.contains("pathogenic") && !anno.contains("conflicting interpretations of pathogenicity")) //matches "pathogenic" and "likely pathogenic"
+			else if (anno_index==i_clinvar && anno.contains("pathogenic") && !anno.contains("conflicting")) //matches "pathogenic" and "likely pathogenic"
 			{
                 item->setBackground(QBrush(QColor(Qt::red)));
 				is_warning_line = true;

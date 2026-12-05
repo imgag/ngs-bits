@@ -249,12 +249,6 @@ void ProcessedSampleWidget::updateGUI()
 		ui_->disease_group_status->setText(s_data.disease_group + " (" + s_data.disease_status + ")");
 		ui_->tissue->setText(s_data.tissue);
 		GSvarHelper::limitLines(ui_->comments_sample, s_data.comments);
-		QStringList groups;
-		foreach(const SampleGroup& group, s_data.sample_groups)
-		{
-			groups << group.name;
-		}
-		ui_->sample_groups->setText(groups.join(", "));
 
 		//#### diagnostic status ####
 		DiagnosticStatusData diag = db.getDiagnosticStatus(ps_id_);

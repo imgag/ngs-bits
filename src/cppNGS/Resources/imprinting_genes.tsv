@@ -137,7 +137,7 @@ NAA60	maternal	imprinted
 NAP1L4	unknown	unknown
 NAP1L5	paternal	imprinted
 NDN	paternal	imprinted
-NDUFA4P1	paternal	predicted
+COXFA4P1	paternal	predicted
 NFKB1		imprinted
 NKAIN3	paternal	predicted
 NKX6-2	maternal	predicted
@@ -187,8 +187,8 @@ SDHD	paternal	conflicting data
 SGCE	maternal	imprinted
 SGK2	paternal	imprinted
 SIM2	paternal	predicted
-SLC22A18	maternal	imprinted
-SLC22A18AS	maternal	provisional data
+SLC67A1	maternal	imprinted
+SLC67A1-AS	maternal	provisional data
 SLC22A2	maternal	imprinted
 SLC22A3	maternal	imprinted
 SLC26A10P	maternal	predicted

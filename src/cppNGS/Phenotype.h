@@ -8,7 +8,7 @@
 //Phenotye source enumeration.
 enum class PhenotypeSource : int {HPO, OMIM, CLINVAR, G2P, HGMD, GENCC};
 //Phenotype evidence level enumeration.
-enum class PhenotypeEvidenceLevel : int {NA, AGAINST, LOW, MEDIUM, HIGH};
+enum class PhenotypeEvidenceLevel : int {NA, LOW, MEDIUM, HIGH};
 //Phenotype combination mode enumeration.
 enum class PhenotypeCombimnationMode {MERGE, INTERSECT};
 
@@ -55,7 +55,7 @@ public:
 	static PhenotypeSource sourceFromString(QString s);
 
 	///Returns a set of all phenotype evidence levels.
-	static QSet<PhenotypeEvidenceLevel> allEvidenceValues(bool include_against);
+	static QSet<PhenotypeEvidenceLevel> allEvidenceValues();
 	///Returns a string representation for the given evidence.
 	static QString evidenceToString(const PhenotypeEvidenceLevel& e);
 	///Returns the evidence level for a given string.
@@ -70,7 +70,7 @@ protected:
 struct PhenotypeSettings
 {
 	QSet<PhenotypeSource> sources = Phenotype::allSourceValues();
-	QSet<PhenotypeEvidenceLevel> evidence_levels = Phenotype::allEvidenceValues(false);
+	QSet<PhenotypeEvidenceLevel> evidence_levels = Phenotype::allEvidenceValues();
 	PhenotypeCombimnationMode mode = PhenotypeCombimnationMode::MERGE;
 
 	//Reverts settings to default-constructed state
