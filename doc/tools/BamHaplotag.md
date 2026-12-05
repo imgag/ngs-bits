@@ -3,10 +3,12 @@
 	
 	Assigns long reads to haplotypes and phases unphased variants by the assigned reads.
 	
-	Combines 'whatshap haplotag' and 'whatshap haplotagphase' in one pass over the BAM/CRAM file:
+	Combines 'whatshap haplotag' and 'whatshap haplotagphase':
 	1) Haplotagging: Each read is assigned to the haplotype (HP tag) and phase set (PS tag) supported by most heterozygous phased variants (GT '0|1' or '1|0' with PS) of the VCF file.
 	   Alleles are detected by re-alignment of the read sequence around the variant to the REF and ALT haplotype, as in whatshap.
 	2) Phasing: Unphased heterozygous PASS variants (GT '0/1') are phased by the alleles observed in the tagged reads, if enough reads agree on phase set and orientation.
+	3) Re-tagging: The reads are tagged again in a second pass over the BAM/CRAM file, using the phased variants of the VCF file and the variants phased in step 2.
+	   This tags reads that cover no phased variant of the input, e.g. reads that only cover indels phased in step 2. Use 'single_pass' to skip it (output BAM/CRAM written in the first pass).
 	Phased variants and all other VCF records are written unchanged. HP/PS/PC/PQ tags of previous runs are removed from all reads.
 	Only the first sample of the VCF file is used.
 	
@@ -30,6 +32,8 @@
 	  -var_min_reads <int>   Minimum number of tagged reads that vote for phase set and orientation of an unphased variant.
 	                         Default value: '1'
 	  -tag_supplementary     Tag supplementary alignments independently (by their own variants). By default, they are not tagged.
+	                         Default value: 'false'
+	  -single_pass           One pass over the BAM/CRAM file: reads are tagged only with the phased variants of the input VCF (no re-tagging with the variants phased by the tagged reads).
 	                         Default value: 'false'
 	  -threads <int>         Number of threads used.
 	                         Default value: '1'

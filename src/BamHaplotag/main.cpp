@@ -69,6 +69,7 @@ struct Parameters
 	int window;
 	double read_min_frac;
 	bool tag_supplementary;
+	bool collect_votes; //collect votes of tagged reads for unphased variants
 };
 
 //Batch of consecutive alignments of one chromosome
@@ -346,7 +347,7 @@ static void processBatch(Batch* batch, const Parameters& params)
 		al.setTagInt("PS", count.ps);
 
 		//votes for unphased variants (duplicates are tagged, but do not vote)
-		if (al.isDuplicate()) continue;
+		if (al.isDuplicate() || !params.collect_votes) continue;
 		for (const Hit& hit : hits)
 		{
 			const HapVariant& v = vars[hit.var];
@@ -387,10 +388,12 @@ public:
 	{
 		setDescription("Assigns long reads to haplotypes and phases unphased variants by the assigned reads.");
 		setExtendedDescription(QStringList()
-							   << "Combines 'whatshap haplotag' and 'whatshap haplotagphase' in one pass over the BAM/CRAM file:"
+							   << "Combines 'whatshap haplotag' and 'whatshap haplotagphase':"
 							   << "1) Haplotagging: Each read is assigned to the haplotype (HP tag) and phase set (PS tag) supported by most heterozygous phased variants (GT '0|1' or '1|0' with PS) of the VCF file."
 							   << "   Alleles are detected by re-alignment of the read sequence around the variant to the REF and ALT haplotype, as in whatshap."
 							   << "2) Phasing: Unphased heterozygous PASS variants (GT '0/1') are phased by the alleles observed in the tagged reads, if enough reads agree on phase set and orientation."
+							   << "3) Re-tagging: The reads are tagged again in a second pass over the BAM/CRAM file, using the phased variants of the VCF file and the variants phased in step 2."
+							   << "   This tags reads that cover no phased variant of the input, e.g. reads that only cover indels phased in step 2. Use 'single_pass' to skip it (output BAM/CRAM written in the first pass)."
 							   << "Phased variants and all other VCF records are written unchanged. HP/PS/PC/PQ tags of previous runs are removed from all reads."
 							   << "Only the first sample of the VCF file is used.");
 		addInfile("in", "Input BAM/CRAM file (sorted by position).", false);
@@ -405,6 +408,7 @@ public:
 		addFloat("var_min_frac", "Minimum fraction of votes of tagged reads for phase set and orientation of an unphased variant.", true, 0.7);
 		addInt("var_min_reads", "Minimum number of tagged reads that vote for phase set and orientation of an unphased variant.", true, 1);
 		addFlag("tag_supplementary", "Tag supplementary alignments independently (by their own variants). By default, they are not tagged.");
+		addFlag("single_pass", "One pass over the BAM/CRAM file: reads are tagged only with the phased variants of the input VCF (no re-tagging with the variants phased by the tagged reads).");
 		addInt("threads", "Number of threads used.", true, 1);
 
 		changeLog(2026, 12, 5, "Initial version.");
@@ -422,6 +426,8 @@ public:
 		params.window = getInt("window");
 		params.read_min_frac = getFloat("read_min_frac");
 		params.tag_supplementary = getFlag("tag_supplementary");
+		params.collect_votes = true;
+		const bool single_pass = getFlag("single_pass");
 		const double var_min_frac = getFloat("var_min_frac");
 		const int var_min_reads = getInt("var_min_reads");
 		const int threads = std::max(1, getInt("threads"));
@@ -437,18 +443,13 @@ public:
 		out << "Unphased variants to phase: " << phase_lines.count() << Qt::endl;
 		out << "Loading variants took " << Helper::elapsedTime(timer) << Qt::endl;
 
-		//tag reads and collect votes
+		//tag reads and collect votes (the output BAM is written in this pass only with 'single_pass')
 		timer.restart();
 		QVector<QVarLengthArray<VoteCount, 1>> votes(phase_lines.count());
 		ReadStats stats;
-		tagReads(getInfile("in"), getOutfile("out"), ref_file, params, threads, vars_by_chr, votes, stats);
-		out << "Reads: " << stats.total << Qt::endl;
-		out << "  not used (unmapped, secondary, supplementary, MAPQ<" << params.min_mapq << " or no variants on chromosome): " << stats.skipped << Qt::endl;
-		out << "  no detected phased variant: " << stats.no_variant << Qt::endl;
-		out << "  undecided haplotype: " << stats.undecided << Qt::endl;
-		out << "  tagged HP1: " << stats.hp1 << Qt::endl;
-		out << "  tagged HP2: " << stats.hp2 << Qt::endl;
-		out << "  tagged with variants of several phase sets: " << stats.multiple_ps << Qt::endl;
+		tagReads(getInfile("in"), single_pass ? getOutfile("out") : "", ref_file, params, threads, vars_by_chr, votes, stats);
+		if (!single_pass) out << "First pass (tagging with the phased variants of the input VCF):" << Qt::endl;
+		printReadStats(out, stats, params);
 		out << "Tagging reads took " << Helper::elapsedTime(timer) << Qt::endl;
 
 		//phase variants by votes
@@ -492,12 +493,48 @@ public:
 		out << "  not phased - less than " << var_min_reads << " votes for best phase: " << c_low_reads << Qt::endl;
 		out << "  not phased - less than " << QString::number(100.0*var_min_frac) << "% of votes for best phase: " << c_ambiguous << Qt::endl;
 
+		//second pass: tag reads with the phased variants of the input VCF and the variants phased by the tagged reads
+		if (!single_pass)
+		{
+			timer.restart();
+			for (auto it=vars_by_chr.begin(); it!=vars_by_chr.end(); ++it)
+			{
+				for (HapVariant& v : it.value())
+				{
+					if (v.index<0) continue;
+					const PhaseResult& result = results[v.index];
+					if (result.ps==0) continue;
+					v.ps = result.ps;
+					v.alt_on_hp1 = result.orientation==1;
+					v.index = -1;
+				}
+			}
+			params.collect_votes = false;
+			QVector<QVarLengthArray<VoteCount, 1>> no_votes;
+			ReadStats stats2;
+			tagReads(getInfile("in"), getOutfile("out"), ref_file, params, threads, vars_by_chr, no_votes, stats2);
+			out << "Second pass (tagging with the phased variants of the input VCF and the " << c_phased_new << " variants phased by tagged reads):" << Qt::endl;
+			printReadStats(out, stats2, params);
+			out << "Re-tagging reads took " << Helper::elapsedTime(timer) << Qt::endl;
+		}
+
 		//write VCF
 		writeVariants(getInfile("vcf"), getOutfile("out_vcf"), phase_lines, results);
 		out << "Writing VCF took " << Helper::elapsedTime(timer) << Qt::endl;
 	}
 
 private:
+
+	static void printReadStats(QTextStream& out, const ReadStats& stats, const Parameters& params)
+	{
+		out << "Reads: " << stats.total << Qt::endl;
+		out << "  not used (unmapped, secondary, supplementary, MAPQ<" << params.min_mapq << " or no variants on chromosome): " << stats.skipped << Qt::endl;
+		out << "  no detected phased variant: " << stats.no_variant << Qt::endl;
+		out << "  undecided haplotype: " << stats.undecided << Qt::endl;
+		out << "  tagged HP1: " << stats.hp1 << Qt::endl;
+		out << "  tagged HP2: " << stats.hp2 << Qt::endl;
+		out << "  tagged with variants of several phase sets: " << stats.multiple_ps << Qt::endl;
+	}
 
 	//Parses the genotype and phase set of the first sample. Returns false if the record has no GT.
 	static bool parseSample(const QByteArrayList& parts, QByteArray& gt, QByteArray& ps)
@@ -574,11 +611,16 @@ private:
 		}
 	}
 
-	static void tagReads(QString in, QString out, QString ref_file, const Parameters& params, int threads, QHash<QByteArray, QVector<HapVariant>>& vars_by_chr, QVector<QVarLengthArray<VoteCount, 1>>& votes, ReadStats& stats)
+	//Tags the reads and collects the votes of tagged reads for unphased variants. If 'out' is empty, no BAM/CRAM file is written.
+	static void tagReads(QString in, QString out, QString ref_file, const Parameters& params, int threads, const QHash<QByteArray, QVector<HapVariant>>& vars_by_chr, QVector<QVarLengthArray<VoteCount, 1>>& votes, ReadStats& stats)
 	{
 		BamReader reader(in, ref_file);
-		BamWriter writer(out, ref_file);
-		writer.writeHeader(reader);
+		std::unique_ptr<BamWriter> writer;
+		if (!out.isEmpty())
+		{
+			writer.reset(new BamWriter(out, ref_file));
+			writer->writeHeader(reader);
+		}
 		FastaFileIndex reference(ref_file);
 
 		QThreadPool pool;
@@ -643,7 +685,7 @@ private:
 						if (vars_by_chr.contains(chr_name))
 						{
 							std::shared_ptr<ChromosomeData> data = std::make_shared<ChromosomeData>();
-							data->vars = vars_by_chr.take(chr_name);
+							data->vars = vars_by_chr.value(chr_name);
 							data->seq = reference.seq(chr_name);
 							current_chr = data;
 						}
@@ -675,9 +717,12 @@ private:
 			Batch* batch = queue.takeFirst();
 			batch->done.acquire();
 			if (!batch->error.isEmpty()) THROW(Exception, "Error while processing alignments: " + batch->error);
-			for (int a=0; a<batch->count; ++a)
+			if (writer)
 			{
-				writer.writeAlignment(batch->als[a]);
+				for (int a=0; a<batch->count; ++a)
+				{
+					writer->writeAlignment(batch->als[a]);
+				}
 			}
 			for (const Vote& vote : batch->votes)
 			{
