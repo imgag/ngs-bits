@@ -3,8 +3,8 @@
 
 #include <QWidget>
 #include <QTableWidgetItem>
-#include "NGSD.h"
 #include "TabBaseClass.h"
+#include "DelayedInitializationTimer.h"
 
 namespace Ui {
 class SequencingRunWidget;
@@ -23,6 +23,7 @@ signals:
 	void addModelessDialog(QSharedPointer<QDialog> dlg, bool maximize);
 
 protected slots:
+	void delayedInitialization();
 	void initBatchView();
 	void updateGUI();
 	void openSelectedSampleTabs();
@@ -42,6 +43,7 @@ protected slots:
 
 private:
 	Ui::SequencingRunWidget* ui_;
+	DelayedInitializationTimer init_timer_;
 	QStringList run_ids_;
 	bool is_batch_view_;
 	QStringList qc_metric_accessions_;

@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLibraryInfo>
+#include "EndpointManager.h"
 #include "HttpUtils.h"
 #include "Settings.h"
 #include "HtmlEngine.h"
@@ -17,6 +18,7 @@
 #include "Statistics.h"
 #include "ToolBase.h"
 #include "FileLocationProviderLocal.h"
+#include "VersatileTextStream.h"
 
 ServerController::ServerController()
 {
@@ -72,13 +74,13 @@ HttpResponse ServerController::createStaticFileRangeResponse(const QString& file
 		total_length = total_length + byte_ranges[i].length;
 	}
 
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(filename));
+	FastFileInfo info(filename);
 
 	BasicResponseData response_data;
 	response_data.filename = filename;
 	response_data.length = total_length;
 	response_data.byte_ranges = byte_ranges;
-    response_data.file_size = info->size();
+	response_data.file_size = info.size();
 	response_data.is_stream = true;
 	response_data.content_type = type;
 	response_data.status = ResponseStatus::PARTIAL_CONTENT;
@@ -89,10 +91,10 @@ HttpResponse ServerController::createStaticFileRangeResponse(const QString& file
 
 HttpResponse ServerController::createStaticStreamResponse(const QString& filename, bool is_downloadable)
 {
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(filename));
+	FastFileInfo info(filename);
 
     BasicResponseData response_data;
-    response_data.length = info->size();
+	response_data.length = info.size();
 	response_data.filename = filename;
 	response_data.file_size = response_data.length;
 	response_data.is_stream = true;
@@ -104,8 +106,8 @@ HttpResponse ServerController::createStaticStreamResponse(const QString& filenam
 
 HttpResponse ServerController::createStaticFileResponse(const QString& filename, const HttpRequest& request)
 {
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(filename));
-    if ((filename.isEmpty()) || ((!filename.isEmpty()) && (!info->exists())))
+	FastFileInfo info(filename);
+	if ((filename.isEmpty()) || ((!filename.isEmpty()) && (!info.exists())))
     {
         Log::error(EndpointManager::formatResponseMessage(request, "Requested file does not exist: " + filename));
 		// Special case, when sending HEAD request for a file that does not exist
@@ -117,7 +119,7 @@ HttpResponse ServerController::createStaticFileResponse(const QString& filename,
         return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "Requested file could not be found"));
 	}
 
-    quint64 file_size = info->size();
+	quint64 file_size = info.size();
 	// Client wants to see only the size of the requested file (not its content)
 	if (request.getMethod() == RequestMethod::HEAD)
 	{
@@ -260,7 +262,7 @@ HttpResponse ServerController::serveResourceAsset(const HttpRequest& request)
 HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 {
     // Check all parameters
-    if (!request.getUrlParams().contains("ps_url_id"))
+	if (!request.getUrlParams().contains("ps_url_id"))
     {
         return HttpResponse(ResponseStatus::BAD_REQUEST, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Sample id has not been provided"));
 	}
@@ -547,7 +549,7 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 		{
 			try
             {
-                cur_json_item.insert("filename", createTempUrl(file_list[i].filename, request.getUrlParams()["token"]));
+				cur_json_item.insert("filename", createTempUrl(file_list[i].filename, request.getUrlParams()["token"]));
             }
 			catch (Exception& e)
             {
@@ -577,6 +579,21 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 	response_data.content_type = request.getContentType();
 	response_data.is_downloadable = false;
 	return HttpResponse(response_data, json_doc_output.toJson());
+}
+
+HttpResponse ServerController::prolongUrl(const HttpRequest &request)
+{
+	if (!request.getUrlParams().contains("ps_url_id"))
+	{
+		return HttpResponse(ResponseStatus::BAD_REQUEST, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Sample id has not been provided"));
+	}
+	QString ps_url_id = request.getUrlParams()["ps_url_id"];
+	Session current_session = SessionManager::getSessionBySecureToken(EndpointManager::getTokenIfAvailable(request));
+	if(UrlManager::extendActiveUrls(ps_url_id, current_session.user_id))
+	{
+		return HttpResponse(ResponseStatus::OK, request.getContentType(), "Lifetimes for the given URLs have been extended: " + ps_url_id);
+	}
+	return HttpResponse(ResponseStatus::OK, request.getContentType(), "No URLs related to the given sample have been found: " + ps_url_id);
 }
 
 HttpResponse ServerController::getProcessedSamplePath(const HttpRequest& request)
@@ -614,7 +631,7 @@ HttpResponse ServerController::getProcessedSamplePath(const HttpRequest& request
     }
 
     FastFileInfo file_info(found_file_path);
-    FileLocation project_file = FileLocation(ps_name, type, createTempUrl(file_info, request.getUrlParams()["token"]), file_info.lastModified(), file_info.exists());
+	FileLocation project_file = FileLocation(ps_name, type, createTempUrl(file_info, request.getUrlParams()["token"], true), file_info.lastModified(), file_info.exists());
 
 	QJsonDocument json_doc_output;
 	QJsonArray file_location_as_json_list;
@@ -626,6 +643,47 @@ HttpResponse ServerController::getProcessedSamplePath(const HttpRequest& request
 	file_location_as_json_object.insert("exists", project_file.exists);
 	file_location_as_json_list.append(file_location_as_json_object);
 	json_doc_output.setArray(file_location_as_json_list);
+
+	BasicResponseData response_data;
+	response_data.byte_ranges = QList<ByteRange>{};
+	response_data.length = json_doc_output.toJson().length();
+	response_data.content_type = request.getContentType();
+	response_data.is_downloadable = false;
+
+	return HttpResponse(response_data, json_doc_output.toJson());
+}
+
+HttpResponse ServerController::getProcessedSampleFiles(const HttpRequest &request)
+{
+	int id = request.getUrlParams()["ps_id"].toInt();
+
+	QString ps_name;
+	QString sample_folder_path;
+
+	try
+	{
+		ps_name = NGSD().processedSampleName(request.getUrlParams()["ps_id"]);
+		sample_folder_path = getProcessedSampleFile(id, PathType::SAMPLE_FOLDER, EndpointManager::getTokenIfAvailable(request));
+	}
+	catch (DatabaseException& e)
+	{
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, e.message()));
+	}
+	catch (HttpException& e)
+	{
+		return HttpResponse(ResponseStatus::UNAUTHORIZED, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, e.message()));
+	}
+	catch (Exception& e)
+	{
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, e.message()));
+	}
+
+	QStringList folder_file_list = QDir(sample_folder_path).entryList(QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot, QDir::Name);
+
+	QJsonDocument json_doc_output;
+	QJsonArray file_list_as_json;
+	for (QString item: folder_file_list) file_list_as_json.append(item);
+	json_doc_output.setArray(file_list_as_json);
 
 	BasicResponseData response_data;
 	response_data.byte_ranges = QList<ByteRange>{};
@@ -900,10 +958,11 @@ HttpResponse ServerController::saveProjectFile(const HttpRequest& request)
         return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Changes for the GSvar file in " + ps_url_id + "could not be parsed: " + e.message()));
 	}
 
-	QString tmp = url.filename_with_path + "_" + ps_url_id + ".tmp";
-	QSharedPointer<QFile> in_file = Helper::openFileForReading(url.filename_with_path);
-	QTextStream in_stream(in_file.data());
-	QSharedPointer<QFile> out_file = Helper::openFileForWriting(tmp);
+
+	VersatileTextStream in_stream(url.filename_with_path); // reading the original file
+
+	QString tmp = url.filename_with_path + "_" + ps_url_id + ".tmp"; // temporary uncompressed and changed version of the original file
+	QSharedPointer<QFile> out_file = Helper::openFileForWriting(tmp);	
 	QTextStream out_stream(out_file.data());
 
 	QList<QString> column_names;
@@ -935,12 +994,21 @@ HttpResponse ServerController::saveProjectFile(const HttpRequest& request)
 
 			if (chr_pos==-1 || start_pos==-1 || end_pos==-1 || ref_pos==-1 || obs_pos==-1)
             {
-                return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Could not identify key columns in GSvar file: " + ps_url_id));
+				return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Could not identify key columns in GSvar file: " + url.filename_with_path));
 			}
 			continue;
 		}
 
+		// Processing malformed lines
+		if (line.trimmed().isEmpty()) continue;
 		QStringList line_columns = line.split("\t");
+		const int max_index = std::max({chr_pos, start_pos, end_pos, ref_pos, obs_pos});
+		if (chr_pos==-1 || line_columns.size() <= max_index)
+		{
+			return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Malformed line in GSvar file: " + url.filename_with_path));
+		}
+
+		// Now we can start parsing the line
 		QString variant_in = (line_columns[chr_pos] + ":" + line_columns[start_pos] + "-" + line_columns[end_pos] + " " + line_columns[ref_pos] + ">" + line_columns[obs_pos]).toLower().trimmed();
 		bool is_current_variant_changed = false;
 
@@ -981,31 +1049,39 @@ HttpResponse ServerController::saveProjectFile(const HttpRequest& request)
 		{
 			out_stream << line_columns.join("\t") << "\n";
 		}
-	}
-	in_file.data()->close();
+	}	
 	out_stream.flush();
 	out_file.data()->close();
 
 	//file was changed => update it on server
 	if (is_file_changed)
 	{
-		//remove original file
-		QString filename_orig = in_file.data()->fileName();
-		QString filename_backup = filename_orig + ".gsvarserver.bak";
-		if (!QFile::rename(filename_orig, filename_backup))
-        {
-			Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + filename_orig + " to " + filename_backup));
+		QString filename_orig = url.filename_with_path; // original name of the compressed file
+		QString tmp_gz = tmp + ".gz"; // temporary compressed file name
+
+		QProcess bgzip;
+		bgzip.setStandardOutputFile(tmp_gz, QIODevice::Truncate);
+		bgzip.start("bgzip", QStringList() << "-@" << QString::number(Settings::integer("threads")) << "-l" << "9" << "-c" << tmp);
+		bool bgzip_ok = bgzip.waitForStarted() && bgzip.waitForFinished(-1) && bgzip.exitStatus()==QProcess::NormalExit && bgzip.exitCode()==0;
+		QFile::remove(tmp);
+		if (!bgzip_ok)
+		{
+			QString error = bgzip.error()==QProcess::FailedToStart ? "bgzip could not be started (is it installed and in PATH?)" : QString::fromUtf8(bgzip.readAllStandardError()).trimmed();
+			Log::error(EndpointManager::formatResponseMessage(request, "Could not compress the changed GSvar file " + tmp + " with bgzip: " + error));
+			QFile::remove(tmp_gz);
+
+			return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Failed to compress GSvar file: " + error));
 		}
 
-		//rename changed copy to original file
-		if (!QFile::rename(tmp, filename_orig))
-		{
-			Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + tmp + " to " + filename_orig));
+		//backup the orignal file before replacing it
+		QString filename_backup = filename_orig + ".gsvarserver.bak";
+		if (!QFile::rename(filename_orig, filename_backup)) Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + filename_orig + " to " + filename_backup));
 
-			if (!QFile::rename(filename_backup, filename_orig))
-			{
-				Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + filename_backup + " to " + filename_orig));
-			}
+		//rename the changed and compressed copy to original file name
+		if (!QFile::rename(tmp_gz, filename_orig))
+		{
+			Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + tmp_gz + " to " + filename_orig));
+			if (!QFile::rename(filename_backup, filename_orig)) Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + filename_backup + " to " + filename_orig));
 		}
 		else
 		{
@@ -1097,8 +1173,8 @@ HttpResponse ServerController::calculateLowCoverage(const HttpRequest& request)
 		bam_file_name = UrlManager::getURLById(request.getFormUrlEncoded()["bam_url_id"]).filename_with_path;
 	}
 
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(bam_file_name));
-    if (!info->exists())
+	FastFileInfo info(bam_file_name);
+	if (!info.exists())
     {
         return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "BAM file does not exist: " + bam_file_name));
     }
@@ -1134,8 +1210,8 @@ HttpResponse ServerController::calculateAvgCoverage(const HttpRequest& request)
 		bam_file_name = UrlManager::getURLById(request.getFormUrlEncoded()["bam_url_id"]).filename_with_path;
 	}
 
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(bam_file_name));
-    if (!info->exists())
+	FastFileInfo info(bam_file_name);
+	if (!info.exists())
     {
         return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "BAM file does not exist: " + bam_file_name));
     }
@@ -1167,8 +1243,8 @@ HttpResponse ServerController::calculateTargetRegionReadDepth(const HttpRequest&
 		bam_file_name = UrlManager::getURLById(request.getFormUrlEncoded()["bam_url_id"]).filename_with_path;
 	}
 
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(bam_file_name));
-    if (!info->exists())
+	FastFileInfo info(bam_file_name);
+	if (!info.exists())
     {
         return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "BAM file does not exist: " + bam_file_name));
     }
@@ -1256,6 +1332,79 @@ HttpResponse ServerController::getMultiSampleAnalysisInfo(const HttpRequest& req
     response_data.is_downloadable = false;
     return HttpResponse(response_data, body);
 }
+
+HttpResponse ServerController::annotateWithAiDivaScore(const HttpRequest &request)
+{
+	NGSD db;
+	QString ps_id =  request.getFormUrlEncoded()["ps_id"].toUtf8();
+	QString hpo_list = request.getFormUrlEncoded()["hpo_list"].toUtf8(); // comma-separated hpo terms
+
+	QString ps_folder = db.processedSamplePath(ps_id, PathType::SAMPLE_FOLDER);
+	QString ps_name = db.processedSampleName(ps_id);
+	QStringList found_files = Helper::findFiles(ps_folder, ps_name + "_var_annotated.vcf.gz", false);
+	if (found_files.size()==0) return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "VCF.GZ file annotated with 'an_aidiva' does not exist at: " + ps_folder));
+
+	QProcess process;
+	process.setProcessChannelMode(QProcess::MergedChannels);
+	QString tmp_vcf = Helper::tempFileName(".vcf");
+	Log::info("Running megSAP tool an_aidiva_hpo.php for the sample: " + ps_id);
+	process.start("php", QStringList() << PipelineSettings::rootDir() + "/src/Tools/an_aidiva_hpo.php" << "-in" << found_files[0] << "-out" << tmp_vcf << "-hpo_list" << hpo_list << "-threads" << Settings::string("threads"));
+	bool success = process.waitForFinished(-1);
+	if (!success || process.exitCode()>0)
+	{
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, QString("Error while executing an_aidiva_hpo.php: " + process.readAll())));
+	}
+
+	//convert VCF to GSvar
+	QString vcf2gsvar_out = Helper::tempFileName(".GSvar");
+	Log::info("Running megSAP >> vcf2gsvar.php: " + vcf2gsvar_out);
+	QStringList vcf2gsvar_args;
+	vcf2gsvar_args << PipelineSettings::rootDir() + "/src/Tools/vcf2gsvar.php";
+	vcf2gsvar_args << "-in" << tmp_vcf;
+	vcf2gsvar_args << "-out" << vcf2gsvar_out;
+	vcf2gsvar_args << "-aidiva_hpo";
+	process.start("php", vcf2gsvar_args);
+	success = process.waitForFinished(-1);
+	if (!success || process.exitCode()>0)
+	{
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, QString("Error while executing vcf2gsvar.php: " + process.readAll())));
+	}
+
+	QString tmp_gz = vcf2gsvar_out + ".gz";
+	// compress GSvar	
+	process.setStandardOutputFile(tmp_gz, QIODevice::Truncate);
+	process.start("bgzip", QStringList() << "-@" << QString::number(Settings::integer("threads")) << "-l" << "9" << "-c" << vcf2gsvar_out);
+	bool bgzip_ok = process.waitForStarted() && process.waitForFinished(-1) && process.exitStatus()==QProcess::NormalExit && process.exitCode()==0;	
+	if (!bgzip_ok)
+	{
+		QString error = process.error()==QProcess::FailedToStart ? "bgzip could not be started (is it installed and in PATH?)" : QString::fromUtf8(process.readAllStandardError()).trimmed();
+		Log::error(EndpointManager::formatResponseMessage(request, "Could not compress the GSvar file " + vcf2gsvar_out + " with bgzip: " + error));
+		QFile::remove(tmp_gz);
+
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Failed to compress GSvar file: " + error));
+	}
+
+	// replace the orignial GSvar.gz with the newly created one
+	QString original_gsvar_file = db.processedSamplePath(ps_id, PathType::GSVAR);
+	QString filename_backup = original_gsvar_file+"_backup";
+	if (!QFile::rename(original_gsvar_file, filename_backup)) return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Failed to backup the GSvar file: " + original_gsvar_file));
+
+	if (!QFile::rename(tmp_gz, original_gsvar_file))
+	{
+		Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + tmp_gz + " to " + original_gsvar_file));
+		if (!QFile::rename(filename_backup, original_gsvar_file)) Log::warn(EndpointManager::formatResponseMessage(request, "Could not rename file from : " + filename_backup + " to " + original_gsvar_file));
+
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Failed to replace the original GSvar file: " + original_gsvar_file));
+	}
+	else
+	{
+		QFile::remove(tmp_gz);
+		QFile::remove(filename_backup);
+	}
+
+	return HttpResponse(ResponseStatus::CREATED, ContentType::TEXT_PLAIN, QString("Annotation with aiDIVA score completed for the processed sample '%1'").arg(ps_id));
+}
+
 HttpResponse ServerController::performLogin(const HttpRequest& request)
 {
 	if (!request.getFormUrlEncoded().contains("name") || !request.getFormUrlEncoded().contains("password"))
@@ -1560,25 +1709,22 @@ HttpResponse ServerController::getProcessingSystemGenes(const HttpRequest& reque
         return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, e.message()));
     }
 
-	if (filename.isEmpty())
-    {
-        return HttpResponse(ResponseStatus::NOT_FOUND, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Processing system genes file has not been found"));
-	}
+	if (filename.isEmpty()) return HttpResponse(ResponseStatus::NOT_FOUND, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, "Processing system genes file has not been found"));
 	return createStaticStreamResponse(filename, false);
 }
 
 HttpResponse ServerController::getSecondaryAnalyses(const HttpRequest& request)
 {
 	QString processed_sample_name = request.getUrlParams()["ps_name"];
-	QString type  = QUrl::fromEncoded(request.getUrlParams()["type"].toUtf8()).toString();
+	QString type = QUrl::fromEncoded(request.getUrlParams()["type"].toUtf8()).toString();
 	QStringList secondary_analyses;
 	try
 	{
 		QStringList analyses = NGSD().secondaryAnalyses(processed_sample_name, type);
 		foreach(QString file, analyses)
 		{
-			QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(file));
-            if (info->exists())
+			FastFileInfo info(file);
+			if (info.exists())
 			{
 				secondary_analyses << file;
 			}
@@ -1724,6 +1870,72 @@ HttpResponse ServerController::getCurrentClientInfo(const HttpRequest& /*request
 	return HttpResponse(response_data, json_doc_output.toJson());
 }
 
+HttpResponse ServerController::addProjectToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("project", request);
+}
+
+HttpResponse ServerController::addProcessingSystemToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("processing_system", request);
+}
+
+HttpResponse ServerController::addDeviceToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("device", request);
+}
+
+HttpResponse ServerController::addSequencingRunToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("sequencing_run", request);
+}
+
+HttpResponse ServerController::addSampleToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("sample", request);
+}
+
+HttpResponse ServerController::addSampleRelationToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("sample_relations", request);
+}
+
+HttpResponse ServerController::addProcessedSampleToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("processed_sample", request);
+}
+
+HttpResponse ServerController::addSenderToDb(const HttpRequest &request)
+{
+	return addRecordToDbTable("sender", request);
+}
+
+HttpResponse ServerController::addUserToDb(const HttpRequest &request)
+{
+	try
+	{
+		QString token = EndpointManager::getTokenIfAvailable(request);
+		if (token.isEmpty())
+		{
+			return HttpResponse(ResponseStatus::FORBIDDEN, request.getContentType(), EndpointManager::formatResponseMessage(request, "You are not allowed to access this information"));
+		}
+
+		Session current_session = SessionManager::getSessionBySecureToken(token);
+		QByteArray role = NGSD().getUserRole(current_session.user_id);
+		if (role!="admin")
+		{
+			THROW_HTTP(HttpException, "You are not allowed to add new users", 401,  {}, {});
+		}
+	}
+	catch (DatabaseException& e)
+	{
+		Log::error("Database error while checking permissions: " + e.message());
+		THROW_HTTP(HttpException, e.message(), 500,  {}, {});
+	}
+
+	return addRecordToDbTable("user", request);
+}
+
 HttpResponse ServerController::performBlatSearch(const HttpRequest& request)
 {
 	QString sequence = request.getUrlParams()["sequence"].trimmed();
@@ -1847,18 +2059,24 @@ QString ServerController::getProcessedSampleFile(int ps_id, const PathType& type
     return found_file_path;
 }
 
-QString ServerController::createTempUrl(const QString& file, const QString& token)
+QString ServerController::createTempUrl(const QString &file, const QString& token)
 {
-    QString id = ServerHelper::generateUniqueStr();
-	QSharedPointer<FastFileInfo> info = QSharedPointer<FastFileInfo>(new FastFileInfo(file));
-    UrlManager::addNewUrl(UrlEntity(id, info->fileName(), info->absolutePath(), file, id, info->size(), info->exists(), QDateTime::currentDateTime()));
-    return ClientHelper::serverApiUrl() + "temp/" + id + "/" + info->fileName() + "?token=" + token;
+	QString id = ServerHelper::generateUniqueStr();
+	FastFileInfo info(file);
+	Session current_session = SessionManager::getSessionBySecureToken(token);
+	UrlManager::addNewUrl(UrlEntity(id, info.fileName(), info.absolutePath(), file, id, info.size(), info.exists(), QDateTime::currentDateTime(), current_session.user_id));
+	return ClientHelper::serverApiUrl() + "temp/" + id + "/" + info.fileName() + "?token=" + token;
 }
 
-QString ServerController::createTempUrl(FastFileInfo& file_info, const QString& token)
+QString ServerController::createTempUrl(FastFileInfo& file_info, const QString& token, bool id_as_ps_folder)
 {
     QString id = ServerHelper::generateUniqueStr();
-    UrlManager::addNewUrl(UrlEntity(id, file_info.fileName(), file_info.absolutePath(), file_info.absoluteFilePath(), id, file_info.size(), file_info.exists(), QDateTime::currentDateTime()));
+	if (id_as_ps_folder)
+	{
+		Session current_session = SessionManager::getSessionBySecureToken(token);
+		UrlManager::addNewUrl(UrlEntity(id, file_info.fileName(), file_info.absolutePath(), file_info.absoluteFilePath(), id, file_info.size(), file_info.exists(), QDateTime::currentDateTime(), current_session.user_id));
+	}
+	else UrlManager::addNewUrl(UrlEntity(id, file_info.fileName(), file_info.absolutePath(), file_info.absoluteFilePath(), id, file_info.size(), file_info.exists(), QDateTime::currentDateTime()));
     return ClientHelper::serverApiUrl() + "temp/" + id + "/" + file_info.fileName() + "?token=" + token;
 }
 
@@ -1873,6 +2091,32 @@ QString ServerController::stripParamsFromTempUrl(const QString& url)
     }
 
     return output;
+}
+
+void ServerController::importDataToNGSD(NGSD &db, const QString& table_name, const QHash<QString, QVariant> &values)
+{
+	if (values.isEmpty()) THROW(DatabaseException, "No values supplied for INSERT");
+
+	QStringList column_names;
+	QStringList placeholders;
+	QList<QVariant> bound_values;
+
+	for (auto it = values.constBegin(); it != values.constEnd(); ++it)
+	{
+		const QString& column_name = it.key();
+
+		TableInfo table_info = db.tableInfo(table_name);
+		if (!table_info.fieldNames().contains(column_name)) THROW(DatabaseException, QString("Unknown column '%1' for table '%2'").arg(column_name, table_name));
+
+		column_names.append(column_name);
+		placeholders.append("?");
+		bound_values.append(it.value());
+	}
+
+	SqlQuery query = db.getQuery();
+	query.prepare(QString("INSERT INTO %1 (%2) VALUES (%3)").arg(table_name, column_names.join(", "), placeholders.join(", ")));
+	for (int i = 0; i < bound_values.size(); ++i) query.addBindValue(bound_values[i]);
+	query.exec();
 }
 
 HttpResponse ServerController::createStaticFolderResponse(const QString path, const HttpRequest& request)
@@ -1946,6 +2190,31 @@ HttpResponse ServerController::createStaticLocationResponse(const QString path, 
 	}
 
 	return createStaticFileResponse(path, request);
+}
+
+HttpResponse ServerController::addRecordToDbTable(const QString &table_name, const HttpRequest& request)
+{
+	NGSD db;
+	XmlImportValidator validator;
+	const XmlValidationResult result = validator.validateInsert(request.getBody(), table_name);
+
+	if (result.isValid())
+	{
+		try
+		{			
+			importDataToNGSD(db, table_name, result.values);
+		}
+		catch (DatabaseException& e)
+		{
+			return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, ContentType::TEXT_PLAIN, QString("Database error: %1").arg(e.message()));
+		}
+
+		return HttpResponse(ResponseStatus::OK, ContentType::TEXT_PLAIN, QString("A new record has been added to the '%1' table").arg(table_name));
+	}
+	else
+	{
+		return HttpResponse(ResponseStatus::BAD_REQUEST, ContentType::TEXT_PLAIN, QString("Error while adding a new record to the '%1' table: %2").arg(table_name, result.errors.join(", ")));
+	}
 }
 
 HttpResponse ServerController::uploadFileToFolder(QString upload_folder, const HttpRequest& request)

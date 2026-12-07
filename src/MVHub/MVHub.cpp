@@ -153,7 +153,6 @@ void MVHub::tableContextMenu(QPoint pos)
 		ProcessedSampleSearchParameters params;
 		params.run_finished = true;
 		params.p_type = "diagnostic";
-		params.include_bad_quality_samples = true;
 		params.include_tumor_samples = true;
 		QStringList ps_list = genlab.samplesWithSapID(sap_id, params);
 		if (ps_list.isEmpty())
@@ -800,7 +799,7 @@ void MVHub::exportConsentData()
 	{
 		QStringList parts = line.split('\t');
 		QString sap_id = parts[0];
-		Helper::storeTextFile(folder + "/broad_consent_" + sap_id + ".json", QStringList() << getConsent(sap_id, true));
+		Helper::storeTextFile(folder + "/broad_consent_" + sap_id + ".json", QStringList() << getConsent(sap_id, false));
 	}
 }
 
@@ -1048,25 +1047,23 @@ MVHub::PSData MVHub::getMatchingPS(NGSD& db, GenLabDB& genlab, QString sap_id, N
 	params.r_after = QDate(2024, 7, 1);
 	if ((network==SE || network==FBREK) && seq_type=="WGS")
 	{
-		params.include_bad_quality_samples = false;
+		params.ps_quality = {"good", "medium"};
 		params.include_tumor_samples = false;
 		params.sys_type = "WGS";
 	}
 	else if ((network==SE || network==FBREK) && seq_type=="lrGS")
 	{
-		params.include_bad_quality_samples = false;
+		params.ps_quality = {"good", "medium"};
 		params.include_tumor_samples = false;
 		params.sys_type = "lrGS";
 	}
 	else if (network==OE && seq_type=="WES")
 	{
-		params.include_bad_quality_samples = true;
 		params.include_tumor_samples = true;
 		params.sys_type = "WES";
 	}
 	else if (network==OE && seq_type=="WGS")
 	{
-		params.include_bad_quality_samples = true;
 		params.include_tumor_samples = true;
 		params.sys_type = "WGS";
 	}
@@ -1156,11 +1153,21 @@ int MVHub::updateHpoTerms(int debug_level)
 				if (hpo_name=="Vitelliform-like macular lesions") hpo_name = "Vitelliform macular lesion"; //renamed
 				if (hpo_name=="Choroideremia") hpo_name = "Chorioretinal scalloped atrophy"; //renamed
 				if (hpo_name=="Hypoplastic left heart") hpo_name = "Hypoplastic left ventricle"; //renamed
+				if (hpo_name=="Abnormal morphology of the choroidal vasculature") hpo_name = "Abnormal choroid morphology"; //obsolete and replaced
+				if (hpo_name=="Abnormality of skin pigmentation") hpo_name = "Abnormal skin pigmentation"; //renamed
+				if (hpo_name=="Elevated circulating amyloid A concentration") hpo_name = "Elevated circulating serum amyloid A concentration"; //renamed
+				if (hpo_name=="Elevated circulating creatine kinase concentration") hpo_name = "Elevated circulating creatine kinase activity"; //renamed
+				if (hpo_name=="Juvenile rheumatoid arthritis") hpo_name = "Juvenile idiopathic arthritis"; //renamed
 
 				//handle terms with accession instead of name (RedCap bug in Ontology handling)
 				if (hpo_name.startsWith("HP:"))
 				{
-					hpo_name = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (hpo_name=="HP:0002438") hpo_name = "HP:0001317"; //obsolete and replaced
+					if (hpo_name=="HP:0007898") hpo_name = "HP:0012231"; //obsolete and replaced
+					if (hpo_name=="HP:0005587") hpo_name = "HP:0001000"; //obsolete and replaced
+
+					QByteArray hpo_name2 = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (!hpo_name2.isEmpty()) hpo_name = hpo_name2;
 				}
 
 				int hpo_db_id = db.phenotypeIdByName(hpo_name, false);
@@ -1589,7 +1596,7 @@ QByteArray MVHub::parseJsonDataPseudo(QByteArray reply, QByteArray context)
 		QString url = Settings::string("pseudo_decrypt_webservice");
 
 		QFile file(Settings::string("pseudo_key_"+context));
-		file.open(QIODevice::ReadOnly);
+		if (!file.open(QIODevice::ReadOnly)) THROW(FileAccessException, "Could not open file " + file.fileName());
 		QByteArray data = file.readAll();
 		file.close();
 

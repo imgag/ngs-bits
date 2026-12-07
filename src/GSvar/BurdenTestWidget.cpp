@@ -957,7 +957,7 @@ void BurdenTestWidget::performBurdenTest()
 		column_idx = 0;
 
 		ui_->tw_gene_table->setItem(row_idx, column_idx++, GUIHelper::createTableItem(gene_result.gene));
-		ui_->tw_gene_table->setItem(row_idx, column_idx++, GUIHelper::createTableItem(gene_result.p_value, -1));
+		ui_->tw_gene_table->setItem(row_idx, column_idx++, GUIHelper::createTableItem(gene_result.p_value, 7));
 
 		ui_->tw_gene_table->setItem(row_idx, column_idx, GUIHelper::createTableItem(static_cast<int>(gene_result.hits_cases.size())));
 		ui_->tw_gene_table->item(row_idx, column_idx++)->setToolTip(gene_result.hits_cases.keys().join(", "));
@@ -1066,7 +1066,7 @@ void BurdenTestWidget::copyToClipboard()
 		comments << "CNV_copy_number=0";
 	}
 
-	GUIHelper::copyToClipboard(ui_->tw_gene_table, false, comments);
+	GUIHelper::copyToClipboard(ui_->tw_gene_table, false, false, comments);
 }
 
 void BurdenTestWidget::copyWarningsToClipboard()
@@ -1188,7 +1188,7 @@ int BurdenTestWidget::countOccurences(const QSet<int>& variant_ids, const QSet<i
 				if (gender != "male") continue;
 				Variant var = db_.variant(QString::number(variant_id));
 				if (!var.chr().isX()) continue;
-				BedFile par = NGSHelper::pseudoAutosomalRegion(GSvarHelper::build());
+				BedFile par = NGSHelper::pseudoAutosomalRegion();
 				if (!par.overlapsWith(var.chr(), var.start(), var.end())) continue;
 
 				//else: variant is kept since it is a het variant on the chr X of a male sample

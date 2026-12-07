@@ -89,33 +89,32 @@ const QMap<QByteArray, QByteArrayList>& GSvarHelper::relevantTranscripts(bool re
 	static QMap<QByteArray, QByteArrayList> output;
 	static bool initialized = false;
 
-	if (LoginManager::active())
+	//forced reload
+	if (reload_preferred_transcripts)
 	{
 		NGSD db;
-		if (!initialized)
+		SqlQuery query = db.getQuery();
+		query.exec("SELECT g.symbol, pt.name FROM gene g, gene_transcript gt, preferred_transcripts pt WHERE g.id=gt.gene_id AND gt.name=pt.name");
+		while(query.next())
 		{
+			QByteArray gene = query.value(0).toByteArray().trimmed();
+			QByteArray transcript = query.value(1).toByteArray().trimmed();
+			if (!output.contains(gene) || !output[gene].contains(transcript))
+			{
+				output[gene].append(transcript);
+			}
+		}
+	}
+
+	if (!initialized && LoginManager::active())
+	{
+			NGSD db;
 			output = db.relevantTranscripts();
 
 			//NGSDCacheInitializer not finished > abort
 			if (output.isEmpty()) return output;
 
 			initialized = true;
-		}
-
-		if (reload_preferred_transcripts)
-		{
-			SqlQuery query = db.getQuery();
-			query.exec("SELECT g.symbol, pt.name FROM gene g, gene_transcript gt, preferred_transcripts pt WHERE g.id=gt.gene_id AND gt.name=pt.name");
-			while(query.next())
-			{
-				QByteArray gene = query.value(0).toByteArray().trimmed();
-				QByteArray transcript = query.value(1).toByteArray().trimmed();
-				if (!output.contains(gene) || !output[gene].contains(transcript))
-				{
-					output[gene].append(transcript);
-				}
-			}
-		}
 	}
 
 	return output;
@@ -180,6 +179,7 @@ void GSvarHelper::colorGeneItem(QTableWidgetItem* item, const GeneSet& genes)
 	static const GeneSet& imprinting_genes = impritingGenes();
 	static const GeneSet& hi0_genes = hi0Genes();
 	static const GeneSet& pseudogene_genes = genesWithPseudogene();
+	static const GeneSet& episignature_genes = NGSHelper::episignatureGenes();
 
 	QStringList messages;
 
@@ -187,6 +187,12 @@ void GSvarHelper::colorGeneItem(QTableWidgetItem* item, const GeneSet& genes)
 	for (const QByteArray& gene : std::as_const(intersect))
 	{
 		messages << (gene + ": Imprinting gene");
+	}
+
+	intersect = genes.intersect(episignature_genes);
+	for (const QByteArray& gene : std::as_const(intersect))
+	{
+		messages << (gene + ": Epi-signature exists");
 	}
 
 	intersect = genes.intersect(hi0_genes);
@@ -210,26 +216,19 @@ void GSvarHelper::colorGeneItem(QTableWidgetItem* item, const GeneSet& genes)
 	}
 }
 
-bool GSvarHelper::colorQcItem(QTableWidgetItem* item, const QString& qc_class)
+void GSvarHelper::colorQcItem(QTableWidgetItem* item, const QString& qc_class)
 {
-	//init
-	static QColor orange = QColor(255,150,0,125);
 	static QColor red = QColor(255,0,0,125);
+	static QColor orange = QColor(255,150,0,125);
 
-	//determine color
-	QColor* color = nullptr;
-
-	if (qc_class == "bad") color = &red;
-	if (qc_class == "medium") color = &orange;
-	// "good" QC values are not highlighted
-
-	//set color
-	if (color!=nullptr)
+	if (qc_class=="bad")
 	{
-        item->setBackground(QBrush(QColor(*color)));
+		item->setBackground(QBrush(red));
 	}
-
-	return color!=nullptr;
+	if (qc_class=="medium")
+	{
+		item->setBackground(QBrush(orange));
+	}
 }
 
 void GSvarHelper::limitLines(QLabel* label, QString text, int max_lines)
@@ -820,6 +819,60 @@ void GSvarHelper::updateRoiHistory(QString name)
 const QStringList& GSvarHelper::roiHistory()
 {
 	return instance().history_roi;
+}
+
+QcRuleMatcher GSvarHelper::qcRuleMatcher()
+{
+	return QcRuleMatcher(QApplication::applicationDirPath() + QDir::separator() + "GSvar_qc_cutoffs.xml");
+}
+
+QString GSvarHelper::setQuality(QStringList ps_ngsd_ids)
+{
+	QcRuleMatcher qc_rule_matcher = GSvarHelper::qcRuleMatcher();
+	int good_count = 0;
+	int medium_count = 0;
+	int bad_count = 0;
+	int n_a_count = 0;
+	int no_rules_count = 0;
+
+	NGSD db;
+	SqlQuery query = db.getQuery();
+	query.exec("SELECT ps.id, sys.name_short, sys.type, s.tumor FROM sample s, processed_sample ps, processing_system sys WHERE ps.sample_id=s.id AND ps.processing_system_id=sys.id AND ps.id in ("+ps_ngsd_ids.join(", ")+")");
+	while (query.next())
+	{
+		QString ps_id = query.value("id").toString();
+		QCCollection qc_data = db.getQCData(ps_id);
+		QString qc_class = qc_rule_matcher.evaluate(qc_data, query.value("name_short").toString(), query.value("type").toString(), query.value("tumor").toBool());
+		if (qc_class == "good") good_count++;
+		if (qc_class == "medium") medium_count++;
+		if (qc_class == "bad") bad_count++;
+		if (qc_class == "n/a") n_a_count++;
+		if (qc_class.isEmpty())
+		{
+			// no changes to the database needed
+			no_rules_count++;
+			continue;
+		}
+
+		SqlQuery update_query = db.getQuery();
+		update_query.exec("UPDATE processed_sample SET quality='"+qc_class+"' WHERE id='"+ps_id+"'");
+	}
+	return "The quality has been automatically set for " + QString::number(good_count+medium_count+bad_count) + " sample(s): \n good - " + QString::number(good_count) + "\n medium - " + QString::number(medium_count) + "\n bad - " +QString::number(bad_count) + "\n n/a - " +QString::number(n_a_count) +  + "\n no rules - " +QString::number(no_rules_count);
+}
+
+bool GSvarHelper::registerGSvarUrlScheme()
+{
+	const QString app_path = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+	QSettings registry("HKEY_CURRENT_USER\\Software\\Classes\\gsvar", QSettings::NativeFormat);
+	registry.setValue("Default", "URL:GSvar Protocol");
+	registry.setValue("URL Protocol", "");
+
+	QSettings cmd("HKEY_CURRENT_USER\\Software\\Classes\\gsvar\\shell\\open\\command", QSettings::NativeFormat);
+	cmd.setValue("Default", QString("\"%1\" \"%2\"").arg(app_path, "%1"));
+	registry.sync();
+	cmd.sync();
+
+	return registry.status() == QSettings::NoError && cmd.status() == QSettings::NoError;
 }
 
 GSvarHelper::GSvarHelper()

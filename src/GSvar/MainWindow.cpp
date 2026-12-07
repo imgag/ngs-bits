@@ -12,11 +12,14 @@
 #include <QDir>
 #include <QDesktopServices>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QTime>
 #include <QNetworkProxy>
+#include <QProgressDialog>
 #include "ExternalToolDialog.h"
 #include "ReportDialog.h"
 #include <QInputDialog>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <GenLabDB.h>
 #include <QToolTip>
@@ -139,17 +142,17 @@
 #include "AnalysisTimePlot.h"
 
 MainWindow::MainWindow(QWidget *parent)
-	: QMainWindow(parent)
-	, ui_()
-	, var_last_(-1)
-	, notification_label_(new QLabel())
-	, igv_history_label_(new ClickableLabel())
-	, background_job_label_(new ClickableLabel())
-	, filename_()
-	, variants_changed_()
-	, last_report_path_(QDir::homePath())
-	, init_timer_(this, true)
-	, server_version_()   
+        : QMainWindow(parent)
+        , ui_()
+        , var_last_(-1)
+        , notification_label_(new QLabel())
+        , igv_history_label_(new ClickableLabel())
+        , background_job_label_(new ClickableLabel())
+        , filename_()
+        , variants_changed_()
+        , last_report_path_(QDir::homePath())
+        , init_timer_(this, true)
+        , server_version_()
 {
     // Automatic configuration will be triggered, if a template file is detected and no settings files are present.
     // A new settings.ini file is created with parameters based on the current application path value. If there is no
@@ -157,26 +160,26 @@ MainWindow::MainWindow(QWidget *parent)
     QString settings_template_file = QCoreApplication::applicationDirPath() + QDir::separator() + "cloud_settings_template.ini";
     if (QFile::exists(settings_template_file) && !QFile::exists(QCoreApplication::applicationDirPath() + QDir::separator() + "settings.ini"))
     {
-        int res = QMessageBox::question(this, "Configuration check", "GSvar is not configured correctly.\n Do you want to start automatic configuration?");
-        if (res==QMessageBox::Yes)
-        {
-            QSettings* settings_generated = new QSettings(QCoreApplication::applicationDirPath() + QDir::separator() + "settings.ini", QSettings::IniFormat);
-            QSettings* settings_template = new QSettings(settings_template_file, QSettings::IniFormat);
-            if (settings_template != nullptr)
-            {
-                Log::info("Generating a new settings file from a template");
-                QStringList template_keys = settings_template->allKeys();
-                for (int i = 0; i< template_keys.count(); i++)
-                {
-                    settings_generated->setValue(template_keys[i], GSvarHelper::appPathForTemplate(settings_template->value(template_keys[i]).toString()));
-                }
-            }
-            settings_generated->sync();
-        }
+	int res = QMessageBox::question(this, "Configuration check", "GSvar is not configured correctly.\n Do you want to start automatic configuration?");
+	if (res==QMessageBox::Yes)
+	{
+		QSettings* settings_generated = new QSettings(QCoreApplication::applicationDirPath() + QDir::separator() + "settings.ini", QSettings::IniFormat);
+	    QSettings* settings_template = new QSettings(settings_template_file, QSettings::IniFormat);
+	    if (settings_template != nullptr)
+	    {
+		Log::info("Generating a new settings file from a template");
+		QStringList template_keys = settings_template->allKeys();
+		for (int i = 0; i< template_keys.count(); i++)
+		{
+			settings_generated->setValue(template_keys[i], GSvarHelper::appPathForTemplate(settings_template->value(template_keys[i]).toString()));
+		}
+	    }
+	    settings_generated->sync();
+	}
     }
 
-	//set style
-	setStyle(Settings::string("window_style", true));
+        //set style
+        setStyle(Settings::string("window_style", true));
 
     //setup GUI
 	ui_.setupUi(this);
@@ -262,10 +265,18 @@ MainWindow::MainWindow(QWidget *parent)
 	}
 	ui_.actionEncrypt->setEnabled(Helper::runningInQtCreator());
 
+	//handle 'gsvar://' URLs in the operating system
+	if (Helper::isWindows() && !Helper::runningInQtCreator())
+	{
+		if (!GSvarHelper::registerGSvarUrlScheme()) Log::error("Failed to register 'gsvar://' URL scheme");
+		if (!multi_instance_handler_.startServer()) Log::error("Failed to start the server for handling multiple instances: " + multi_instance_handler_.errorString());
+		connect(&multi_instance_handler_, &MultiInstanceHandler::urlReceived, this, &MainWindow::openGSvarUrl);
+	}
+
 	//signals and slots
 	connect(ui_.actionExit, SIGNAL(triggered()), this, SLOT(closeAndLogout()));
 
-	connect(ui_.filters, SIGNAL(filtersChanged()), this, SLOT(refreshVariantTable()));
+        connect(ui_.filters, SIGNAL(filtersChanged()), this, SLOT(refreshVariantTable()));
 	connect(ui_.vars, SIGNAL(itemSelectionChanged()), this, SLOT(updateVariantDetails()));
 	connect(ui_.vars, SIGNAL(cellDoubleClicked(int, int)), this, SLOT(variantCellDoubleClicked(int, int)));
 	connect(ui_.vars, SIGNAL(showMatchingCnvsAndSvs(BedLine)), this, SLOT(showMatchingCnvsAndSvs(BedLine)));
@@ -301,8 +312,9 @@ MainWindow::MainWindow(QWidget *parent)
 	ui_.report_btn->menu()->addSeparator();
 	ui_.report_btn->menu()->addAction("Transfer somatic data to MTB", this, SLOT(transferSomaticData()) );
 	ui_.vars_ranking->setMenu(new QMenu());
-	ui_.vars_ranking->menu()->addAction("dominant model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_dominant");
-	ui_.vars_ranking->menu()->addAction("recessive model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_recessive");
+	ui_.vars_ranking->menu()->addAction("GSvar - dominant model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_dominant");
+	ui_.vars_ranking->menu()->addAction("GSvar - recessive model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_recessive");
+	ui_.vars_ranking->menu()->addAction("aiDIVA", this, SLOT(aiDivaScore()));
 	ui_.vars_af_hist->setMenu(new QMenu());
 	ui_.vars_af_hist->menu()->addAction("Show AF histogram (all small variants)", this, SLOT(showAfHistogram_all()));
 	ui_.vars_af_hist->menu()->addAction("Show AF histogram (small variants after filter)", this, SLOT(showAfHistogram_filtered()));
@@ -336,7 +348,7 @@ MainWindow::MainWindow(QWidget *parent)
 	igv_history_label_->setPixmap(QPixmap(":/Icons/IGV.png"));
 	igv_history_label_->setToolTip("Show the history of IGV commands");
 	ui_.statusBar->addPermanentWidget(igv_history_label_);
-	connect(igv_history_label_, SIGNAL(clicked(QPoint)), this, SLOT(displayIgvHistoryTable()));
+        connect(igv_history_label_, SIGNAL(clicked(QPoint)), this, SLOT(displayIgvHistoryTable()));
 
 	//toolbar: add background job
 	bg_job_dialog_ = new BackgroundJobDialog(this);
@@ -362,15 +374,19 @@ MainWindow::MainWindow(QWidget *parent)
 	{
 		// renew existing session, if it is about to expire
 		// a new token will be requested slightly in advance
-        QTimer *login_timer = new QTimer(this);
-        connect(login_timer, SIGNAL(timeout()), this, SLOT(updateSecureToken()));
-        login_timer->start(20 * 60 * 1000); // every 20 minutes
+		QTimer *login_timer = new QTimer(this);
+		connect(login_timer, SIGNAL(timeout()), this, SLOT(updateSecureToken()));
+		login_timer->start(20 * 60 * 1000); // every 20 minutes
 
 		//check if the server is running
 		QTimer *server_ping_timer = new QTimer(this);
 		connect(server_ping_timer, SIGNAL(timeout()), this, SLOT(checkServerAvailability()));
 		server_ping_timer->start(10 * 60 * 1000); // every 10 minutes
 
+		//check if the server is running
+		QTimer *active_url_update_timer = new QTimer(this);
+		connect(active_url_update_timer, SIGNAL(timeout()), this, SLOT(updateActiveUrls()));
+		active_url_update_timer->start(30 * 60 * 1000); // every 30 minutes
 
 		//check if there are new notifications for the users
 		if (Settings::boolean("display_user_notifications", true))
@@ -386,12 +402,12 @@ MainWindow::MainWindow(QWidget *parent)
 	connect(ui_.vars, SIGNAL(publishToClinvarTriggered(int, int)), this, SLOT(uploadToClinvar(int, int)));
 	connect(ui_.vars, SIGNAL(alamutTriggered(QAction*)), this, SLOT(openAlamut(QAction*)));
 
-	// Environment variable containing the file path to the list of certificate authorities
-	// (needed for HTTPS to work correctly, especially for htslib and BamReader)
-	QString curl_ca_bundle = Settings::string("curl_ca_bundle", true);
-	if ((Helper::isWindows()) && (!curl_ca_bundle.isEmpty()))
+	//Set environment variable containing SSL certificates - needed for HTTPS to work for BamReader/htslib
+	QByteArray curl_ca_bundle = Settings::string("curl_ca_bundle", true).trimmed().toUtf8();
+	if (!curl_ca_bundle.isEmpty())
 	{
-		if (!qputenv("CURL_CA_BUNDLE", curl_ca_bundle.toUtf8()))
+		if(!QFile::exists(curl_ca_bundle)) THROW(FileAccessException, "CURL_CA_BUNDLE file does not exist: "+curl_ca_bundle);
+		if (!qputenv("CURL_CA_BUNDLE", curl_ca_bundle))
 		{
 			Log::error("Could not set CURL_CA_BUNDLE variable, access to BAM/CRAM files over HTTPS may not be possible");
 		}
@@ -414,24 +430,24 @@ bool MainWindow::isServerRunning()
     ServerInfo server_info = ClientHelper::getServerInfo(status_code);
 
     if (server_info.isEmpty())
-	{
-		QMessageBox::warning(this, "Server not available", "GSvar is configured for the client-server mode, but the server is not available. The application will be closed");
+        {
+	        QMessageBox::warning(this, "Server not available", "GSvar is configured for the client-server mode, but the server is not available. The application will be closed");
 		return false;
-	}
+        }
 
     if (status_code!=200)
     {
-        QMessageBox::warning(this, "Server availability problem", "Server replied with " + QString::number(status_code) + " code. The application will be closed");
-        return false;
+	QMessageBox::warning(this, "Server availability problem", "Server replied with " + QString::number(status_code) + " code. The application will be closed");
+	return false;
     }
 
     if (!server_version_.isEmpty() && (server_version_ != server_info.version))
     {
-        QMessageBox::information(this, "Server version changed", "Server version has changed from " + server_version_ + " to " + server_info.version + ". No action is required");
+	QMessageBox::information(this, "Server version changed", "Server version has changed from " + server_version_ + " to " + server_info.version + ". No action is required");
     }
     server_version_ = server_info.version;
 
-	if (ClientHelper::serverApiVersion() != server_info.api_version)
+        if (ClientHelper::serverApiVersion() != server_info.api_version)
 	{
 		QMessageBox::warning(this, "Version mismatch", "GSvar uses API " + ClientHelper::serverApiVersion() + ", while the server uses API " + server_info.api_version + ". No stable work can be guaranteed. The application will be closed");
 		return false;
@@ -451,6 +467,35 @@ void MainWindow::checkServerAvailability()
 	if (!isServerRunning())
 	{
 		close();
+	}
+}
+
+void MainWindow::updateActiveUrls()
+{
+	if (filename_.isEmpty()) return;
+
+	QList<QString> filename_parts = filename_.split("/");
+	QString ps_url_id;
+	if (filename_parts.size()>3) ps_url_id = filename_parts[filename_parts.size()-2];
+
+	if (ps_url_id.isEmpty()) return;
+	HttpHeaders add_headers;
+	add_headers.insert("Accept", "text/plain");
+	add_headers.insert("Content-Type", "text/plain");
+
+	try
+	{
+		QByteArray response = HttpRequestHandler().get(ClientHelper::serverApiUrl() + "prolong_url?ps_url_id=" + ps_url_id + "&token=" + LoginManager::userToken(), add_headers).body;
+		Log::info("Reset the URL expiration time for the currently opened sample: " + ps_url_id);
+		Log::info(response);
+	}
+	catch (HttpException& e)
+	{
+		Log::error("Could not reset the URLs lifetime due to the HTTP error: " + e.message());
+	}
+	catch (...)
+	{
+		Log::error("Could not reset the URLs lifetime due to unknown error");
 	}
 }
 
@@ -508,30 +553,6 @@ void MainWindow::userSpecificDebugFunction()
 		qDebug() << ("Executing debug function for user "+user+" - time: "+QDateTime::currentDateTime().toString(Qt::ISODate));
 		if (user=="ahsturm1")
 		{
-			QByteArray request = R"(<?xml version="1.0" encoding="utf-8"?>
-			                        <soapenv:Envelope
-			                            xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
-			                            xmlns:urn="urn:sap-com:document:sap:soap:functions:mc-style">
-			                          <soapenv:Header/>
-			                          <soapenv:Body>
-			                            <urn:ZishWsSetGenomData>
-			                              <ImpFalnr>0000022580</ImpFalnr>
-			                              <ImpMeldeDatum></ImpMeldeDatum>
-			                              <ImpMeldungsart>0</ImpMeldungsart>
-			                              <ImpMeldungsnr></ImpMeldungsnr>
-			                              <ImpMeldungstyp>K</ImpMeldungstyp>
-			                              <ImpVorgangsnr>AAAGERGWEG344GSDFGSDFGSDFGSDGSDFGDFGSDGDFGSDFGDFGDGDGSDGDGDFGDFG</ImpVorgangsnr>
-			                              <ImpVgUploadDatum>2026-06-18</ImpVgUploadDatum>
-			                            </urn:ZishWsSetGenomData>
-			                          </soapenv:Body>
-			                        </soapenv:Envelope>)";
-			HttpRequestHandler handler;
-			handler.setCredentials("ah3arzt", "XXXXXXXXXXXXXXX - TODO - XXXXXXXXXXXXXXX");
-			handler.setHeader("content-type", "text/xml; charset=utf-8");
-			handler.setHeader("SOAPAction", "\"urn:sap-com:document:sap:soap:functions:mc-style:ZISH_WS_SET_GENOM_DATA:ZishWsSetGenomDataRequest\"");
-			ServerReply reply = handler.post("http://vsldt4as01.med.uni-tuebingen.de:8080/sap/bc/srt/rfc/sap/zish_ws_set_genom_data/100/zish_ws_set_genom_data/zish_ws_set_genom_data", request);
-			qDebug() << reply.status_code;
-			qDebug() << reply.body;
 		}
 		else if (user=="ahschul1")
 		{
@@ -806,6 +827,12 @@ void MainWindow::on_actionCloseMetaDataTabs_triggered()
 void MainWindow::on_actionImportVariants_triggered()
 {
 	ImportDialog dlg(this, ImportDialog::VARIANTS);
+	dlg.exec();
+}
+
+void MainWindow::on_actionImportUsers_triggered()
+{
+	ImportDialog dlg(this, ImportDialog::USERS);
 	dlg.exec();
 }
 
@@ -1198,7 +1225,7 @@ void MainWindow::on_actionExpressionData_triggered()
 	}
 
 	ExpressionGeneWidget* widget = new ExpressionGeneWidget(count_file, rna_sys_id, tissue, ui_.filters->genes().toString(", "), variant_target_region, project, rna_ps_id,
-															cohort_type, this);
+	                                                                                                                cohort_type, this);
 	auto dlg = GUIHelper::createDialog(widget, "Gene expression of " + db.processedSampleName(rna_ps_id) + " (DNA: " + variants_.analysisName() + ")");
 	addModelessDialog(dlg);
 }
@@ -1260,10 +1287,10 @@ void MainWindow::on_actionExonExpressionData_triggered()
 	GeneSet variant_target_region;
 	if(ui_.filters->phenotypes().count() > 0)
 	{
-        for (const Phenotype& phenotype : ui_.filters->phenotypes())
-		{
-			variant_target_region << db.phenotypeToGenes(db.phenotypeIdByAccession(phenotype.accession()), false);
-		}
+		for (const Phenotype& phenotype : ui_.filters->phenotypes())
+	        {
+		        variant_target_region << db.phenotypeToGenes(db.phenotypeIdByAccession(phenotype.accession()), false);
+	        }
 	}
 
 	if(ui_.filters->targetRegion().isValid())
@@ -1497,7 +1524,7 @@ void MainWindow::on_actionShowCfDNAPanel_triggered()
 		foreach (const CfdnaPanelInfo& panel, cfdna_panels)
 		{
 			cfdna_panel_description.append("cfDNA panel for " + db.getProcessingSystemData(panel.processing_system_id).name  + " (" + panel.created_date.toString("dd.MM.yyyy") + " by "
-										   + db.userName(panel.created_by) + ")");
+			                                                           + db.userName(panel.created_by) + ")");
 		}
 
 		QComboBox* cfdna_panel_selector = new QComboBox(this);
@@ -1576,11 +1603,11 @@ void MainWindow::on_actionReanalyze_triggered()
 		{
 			if(info.isAffected())
 			{
-				samples << AnalysisJobSample {info.name, "child"};
+			        samples << AnalysisJobSample {info.name, "child"};
 			}
 			else
 			{
-				samples << AnalysisJobSample {info.name, info.gender()=="male" ? "father" : "mother"};
+			        samples << AnalysisJobSample {info.name, info.gender()=="male" ? "father" : "mother"};
 			}
 		}
 	}
@@ -1628,31 +1655,31 @@ void MainWindow::delayedInitialization()
 	PingWorker* workter = new PingWorker();
 	startJob(workter, false);
 
-    if (NGSD::isAvailable())
-    {
-        //user login for database
-        LoginDialog dlg(this);
-        dlg.exec();
+	if (NGSD::isAvailable())
+	{
+		//user login for database
+		LoginDialog dlg(this);
+		dlg.exec();
 
-        if (LoginManager::active())
-        {
-            try
-            {
-                ui_.filters->loadTargetRegions();
-            }
-            catch(Exception& e)
-            {
-                Log::warn("Target region data for filter widget could not be loaded from NGSD: " + e.message());
-            }
-        }
+		if (LoginManager::active())
+		{
+			try
+			{
+			        ui_.filters->loadTargetRegions();
+			}
+			catch(Exception& e)
+			{
+			        Log::warn("Target region data for filter widget could not be loaded from NGSD: " + e.message());
+			}
+		}
 
-        //start initialization of NGSD gene/transcript cache
-        NGSDCacheInitializer* ngsd_initializer = new NGSDCacheInitializer();
-        startJob(ngsd_initializer, false);
-    }
+		//start initialization of NGSD gene/transcript cache
+		NGSDCacheInitializer* ngsd_initializer = new NGSDCacheInitializer();
+		startJob(ngsd_initializer, false);
+	}
 
 	//create default IGV session (variants)
-	IGVSession* igv_default = IgvSessionManager::create(this, "Default IGV", Settings::path("igv_app").trimmed(), Settings::string("igv_host"), Settings::path("igv_genome"));
+	IGVSession* igv_default = IgvSessionManager::create(this, "Default IGV", viewerApp(), Settings::string("igv_host"), Settings::path("igv_genome"));
 	connect(igv_default, SIGNAL(started()), this, SLOT(changeIgvIconToActive()));
 	connect(igv_default, SIGNAL(finished()), this, SLOT(changeIgvIconToNormal()));
 
@@ -1667,7 +1694,7 @@ void MainWindow::delayedInitialization()
 	{
 	   virus_genome = ClientHelper::serverApiUrl() + "genome/somatic_viral.fa";
 	}
-	IGVSession* igv_virus = IgvSessionManager::create(this, "Virus IGV", Settings::path("igv_app").trimmed(), Settings::string("igv_host"), virus_genome);
+	IGVSession* igv_virus = IgvSessionManager::create(this, "Virus IGV", viewerApp(true), Settings::string("igv_host"), virus_genome);
 	connect(igv_virus, SIGNAL(started()), this, SLOT(changeIgvIconToActive()));
 	connect(igv_virus, SIGNAL(finished()), this, SLOT(changeIgvIconToNormal()));
 
@@ -1677,7 +1704,11 @@ void MainWindow::delayedInitialization()
 	updateNGSDSupport();
 	registerCustomContextMenuActions();
 
-	//parse arguments
+	handleCliArguments();
+}
+
+void MainWindow::handleCliArguments()
+{
 	for (int i=1; i<QApplication::arguments().count(); ++i)
 	{
 		QString arg = QApplication::arguments().at(i);
@@ -1718,11 +1749,6 @@ void MainWindow::delayedInitialization()
 					openProcessedSampleFromNGSD(arg, false);
 					opened = true;
 				}
-				else if (db.sampleId(arg, false)!="")
-				{
-					openSampleFromNGSD(arg);
-					opened = true;
-				}
 			}
 			if (!opened) qDebug() << "Could not open sample: " << arg;
 		}
@@ -1750,6 +1776,53 @@ void MainWindow::openCustomIgvTrack()
 	if (action==nullptr) return;
 
     IgvSessionManager::get(0).loadFileInIGV(action->toolTip(), false);
+}
+
+void MainWindow::aiDivaScore()
+{
+	if (filename_.isEmpty()) return;
+	if (!LoginManager::active()) return;
+	if (!ClientHelper::isClientServerMode()) return;
+
+	//init
+	QString title = "Ranking variants with aiDIVA";
+
+	try
+	{
+		//checks
+		if (variants_.type()!=GERMLINE_SINGLESAMPLE) THROW(Exception, "Only germline single sample anlyses are supported!");
+
+		//get data we need
+		PhenotypeList phenotypes = getPhenotypeList(title);
+		if (phenotypes.isEmpty()) return;
+
+		QString processed_sample_id = NGSD().processedSampleId(variants_.getSampleHeader().value(0).name);
+
+		//show progress dialog
+		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking", 0, 1, false);
+
+		//call GSverServer end-point
+		HttpHeaders add_headers;
+		add_headers.insert("Accept", "text/plain");
+		add_headers.insert("Content-type", "application/x-www-form-urlencoded");
+		QByteArray data = "ps_id="+processed_sample_id.toUtf8()+"&hpo_list="+phenotypes.toString(",", PhenotypeList::ACCESSION).toUtf8();
+		ServerReply response = HttpRequestHandler().post(ClientHelper::serverApiUrl() + "aidiva_score?token=" + LoginManager::userToken(), data, add_headers);
+
+		//reloading the currently opened proccessed sample after the successful file overwrite
+		if (response.status_code==201)
+		{
+			loadFile(filename_);
+		}
+		else THROW(Exception, "aiDIVA annotation failed. The server returned incorrect status code: " + QString::number(response.status_code));
+
+		//update variant list
+		ui_.filters->reset(true);
+		ui_.filters->setFilter("aiDIVA score/rank");
+	}
+	catch (Exception& e)
+	{		
+		QMessageBox::warning(this, title, "Could not perform aiDIVA annotation due to the error: " + e.message());
+	}
 }
 
 void MainWindow::editVariantValidation(int index)
@@ -2005,7 +2078,7 @@ void MainWindow::showBafHistogram()
 		VersatileFile file(baf_files[0], false);
 		file.open(QFile::ReadOnly | QIODevice::Text);
 		while (!file.atEnd())
-        {
+		{
 			QString line = file.readLine();
 			QStringList parts = line.split("\t");
 			if (parts.count()<5) continue;
@@ -2113,6 +2186,7 @@ void MainWindow::openSettingsDialog(QString page_name, QString section)
 	if (dlg.exec()==QDialog::Accepted)
 	{
 		dlg.storeSettings();
+		IgvSessionManager::get(0).setApp(viewerApp());
 	}
 }
 
@@ -2195,10 +2269,10 @@ void MainWindow::createSubPanelFromPhenotypeFilter()
 	NGSD db;
 	GeneSet genes;
     for (const Phenotype& pheno : ui_.filters->phenotypes())
-	{
-		genes << db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
-	}
-	QApplication::restoreOverrideCursor();
+        {
+	        genes << db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
+        }
+        QApplication::restoreOverrideCursor();
 
 	//open dialog
 	openSubpanelDesignDialog(genes);
@@ -2226,7 +2300,7 @@ void MainWindow::on_actionOpenByName_triggered()
 	openProcessedSampleFromNGSD(ps_name, dlg.searchMulti());
 }
 
-void MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool search_multi)
+bool MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool search_multi)
 {
 	checkClientUpdates();
 	try
@@ -2292,7 +2366,7 @@ void MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool
 			//show selection dialog (analysis name instead of file name)
 			bool ok = false;
 			QString name = QInputDialog::getItem(this, "Several analyses of the sample present", "select analysis:", names, 0, false, &ok);
-			if (!ok) return;
+			if (!ok) return false;
 
 			int index = names.indexOf(name);
 			foreach(QString ps_id, analysis_info_list[index].ps_sample_id_list)
@@ -2305,41 +2379,13 @@ void MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool
 			file = analysis_info_list[index].analysis_file;
 		}
 
-        loadFile(file);
+		loadFile(file);		
+		return true;
 	}
 	catch (Exception& e)
 	{
 		GUIHelper::showException(this, e, "Error opening processed sample by name");
-	}
-}
-
-void MainWindow::openSampleFromNGSD(QString sample_name)
-{
-	try
-	{
-		NGSD db;
-		QStringList processed_samples = db.getValues("SELECT CONCAT(s.name,'_',LPAD(ps.process_id,2,'0')) FROM processed_sample ps, sample s WHERE ps.sample_id=s.id AND ps.quality!='bad' AND ps.id NOT IN (SELECT processed_sample_id FROM merged_processed_samples) AND s.name=:0", sample_name);
-		if (processed_samples.isEmpty())
-		{
-			THROW(ArgumentException, "No high-quality processed sample found for sample name '" + sample_name + "'");
-		}
-
-		if (processed_samples.count()==1)
-		{
-			openProcessedSampleFromNGSD(processed_samples[0], false);
-		}
-		else
-		{
-			bool ok = false;
-			QString ps = QInputDialog::getItem(this, "Several processed samples found for sample '" + sample_name + "'", "select processed sample:", processed_samples, 0, false, &ok);
-			if (!ok) return;
-
-			openProcessedSampleFromNGSD(ps, false);
-        }
-	}
-	catch (Exception& e)
-	{
-		QMessageBox::warning(this, "Error opening sample from NGSD", e.message());
+		return false;
 	}
 }
 
@@ -2360,36 +2406,50 @@ void MainWindow::checkMendelianErrorRate()
 		for (int i=0; i<variants_.count(); ++i)
 		{
 			const Variant& v = variants_[i];
+
+			//only autosomes
 			if (!v.chr().isAutosome()) continue;
 
-			//remove no genotyping
+			//skip InDels (too many mendelian errors for ONT)
+			if (!v.isSNV()) continue;
+
+			//skip variant with filter entry
+			if (!v.filters().isEmpty()) continue;
+
+			//skip variant without genotyping
 			QString geno_c = v.annotations()[i_c];
 			QString geno_f = v.annotations()[i_f];
 			QString geno_m = v.annotations()[i_m];
 			if (geno_c=="n/a" || geno_f=="n/a" || geno_m=="n/a") continue;
 
-			//remove filter entry
-			if (!v.filters().isEmpty()) continue;
-
-			//remove low depth
+			//skip low depth loci and mosaic variant calls
 			bool low_depth = false;
+			bool mosaic_call = false;
 			QByteArrayList entries = v.annotations()[i_qual].split(';');
 			foreach(const QByteArray& entry, entries)
 			{
-				if (!entry.startsWith("DP=")) continue;
-				foreach(const QByteArray& value, entry.mid(3).split(','))
+				if (entry.startsWith("DP="))
 				{
-					if (value.toInt()<20) low_depth = true;
+					foreach(const QByteArray& value, entry.mid(3).split(','))
+					{
+						if (value.toInt()<20) low_depth = true;
+					}
+				}
+				if (entry.startsWith("CT="))
+				{
+					if (entry.contains("MO")) mosaic_call = true;
 				}
 			}
 			if (low_depth) continue;
+			if (mosaic_call) continue;
+
 
 			++used;
 
 			if ((geno_c=="wt" && (geno_f=="hom" || geno_m=="hom")) ||
-				(geno_c=="hom" && (geno_f=="wt" || geno_m=="wt")) ||
-				(geno_c!="hom" && (geno_f=="hom" && geno_m=="hom")) ||
-				(geno_c!="wt" && (geno_f=="wt" && geno_m=="wt")))
+			        (geno_c=="hom" && (geno_f=="wt" || geno_m=="wt")) ||
+			        (geno_c!="hom" && (geno_f=="hom" && geno_m=="hom")) ||
+			        (geno_c!="wt" && (geno_f=="wt" && geno_m=="wt")))
 			{
 				++errors;
 				//qDebug() << v.toString() << geno_c << geno_f << geno_m << entries.join(" ");
@@ -2397,12 +2457,11 @@ void MainWindow::checkMendelianErrorRate()
 		}
 
 		double percentage = 100.0 * errors / used;
-
-		qDebug() << used << errors << percentage;
-		if (percentage>10)
+		if (percentage>5)
 		{
 			output = "Mendelian error rate too high:\n" + QString::number(errors) + "/" + QString::number(used) + " ~ " + QString::number(percentage, 'f', 2) + "%";
 		}
+		qDebug() << "mendelian error rate (SNPs on autosomes without filter entry and with 20x cov): " << percentage << " (" << errors << "/" << used << ")" << Qt::endl;
 	}
 	catch (Exception& e)
 	{
@@ -2513,8 +2572,8 @@ void MainWindow::openVariantTab(Variant variant)
 		QString v_id = db.variantId(variant);
 
 		TabType type = TabType::VARIANT;
-        QString name = variant.toString(QChar(), -1, true);
-		if (focusTab(type, name)) return;
+		QString name = variant.toString(QChar(), -1, true);
+	        if (focusTab(type, name)) return;
 
 		//open tab
 		VariantWidget* widget = new VariantWidget(variant, this);
@@ -2672,11 +2731,11 @@ void MainWindow::loadFile(QString filename, bool show_only_error_issues)
 		}
 	}
 
-    QElapsedTimer timer;
-	timer.start();
+	QElapsedTimer timer;
+        timer.start();
 
 	//mark IGV as not initialized
-	IgvSessionManager::get(0).setInitialized(false);
+	if (IgvSessionManager::count()>0) IgvSessionManager::get(0).setInitialized(false);
 
 	//reset GUI and data structures
 	setWindowTitle(appName());
@@ -2718,8 +2777,8 @@ void MainWindow::loadFile(QString filename, bool show_only_error_issues)
 		}
 		lazyLoadIGVfiles(filename);
 
-		//load CNVs
-		timer.restart();
+	        //load CNVs
+	        timer.restart();
 		FileLocation cnv_loc = GlobalServiceProvider::fileLocationProvider().getAnalysisCnvFile();
 		if (cnv_loc.exists)
 		{
@@ -2768,12 +2827,12 @@ void MainWindow::loadFile(QString filename, bool show_only_error_issues)
 				QMessageBox::warning(this, "Error loading SVs", e.message());
 				svs_.clear();
 			}
+			Log::perf("Loading SV list took ", timer);
 		}
 		else
 		{
 			svs_.clear();
 		}
-		Log::perf("Loading SV list took ", timer);
 
 
 		//load REs
@@ -2797,10 +2856,12 @@ void MainWindow::loadFile(QString filename, bool show_only_error_issues)
 			res_.clear();
 		}
 
-		//determine valid filter entries from filter column (and add new filters low_mappability/mosaic to make outdated GSvar files work as well)
+		//determine valid filter entries from filter column form input file (and some defaults to make outdated GSvar files work as well)
 		QStringList valid_filter_entries = variants_.filters().keys();
-		if (!valid_filter_entries.contains("low_mappability")) valid_filter_entries << "low_mappability";
-		if (!valid_filter_entries.contains("mosaic")) valid_filter_entries << "mosaic";
+		foreach  (QString entry, QStringList() << "low_conf_region" << "low_mappability" << "mosaic" << "off-target" << "sr_low_mappability" << "dragen_mrjd" << "targeted")
+		{
+			if (!valid_filter_entries.contains(entry)) valid_filter_entries << entry;
+		}
 		ui_.filters->setValidFilterEntries(valid_filter_entries);
 
 		//update data structures
@@ -3154,7 +3215,7 @@ void MainWindow::checkProcessedSamplesInNGSD(QList<QPair<Log::LogLevel, QString>
 		if (db.getValue("SELECT COUNT(id) FROM report_configuration_failed_transfer WHERE status='open' AND processed_sample_id=" + ps_id).toInt() > 0)
 		{
 			issues << qMakePair(Log::LOG_WARNING, "The processed sample " + ps + " contains non-transferable variants from a previous report configuration with status 'open'!<BR>"
-								+ "    (see ProcessedSample tab -> report configuration for details)");
+			                                        + "    (see ProcessedSample tab -> report configuration for details)");
 		}
 	}
 }
@@ -3211,7 +3272,8 @@ void MainWindow::on_actionAbout_triggered()
 		{
 			add_info += "<br>&nbsp;&nbsp;version: " + server_info.version + " (" + server_info.date + ")";
 			add_info += "<br>&nbsp;&nbsp;start time: " + server_info.server_start_time.toString("yyyy-MM-dd hh:mm:ss");
-			add_info += "<br>&nbsp;&nbsp;API URL: " + server_info.server_url;
+			QString url = "https://" + server_info.server_url + ":" + Settings::string("server_port");
+			add_info += "<br>&nbsp;&nbsp;API URL: <a href='"+url+"'>"+url+"</a>";
 			add_info += "<br>&nbsp;&nbsp;API version: " + server_info.api_version;
 			add_info += "<br>&nbsp;&nbsp;operating system: " + server_info.operating_system;
 			add_info += "<br>&nbsp;&nbsp;architecture: " + server_info.architecture;
@@ -3222,7 +3284,7 @@ void MainWindow::on_actionAbout_triggered()
 
 	//show dialog
 	AboutDialog dlg(this);
-	dlg.setIcon(QPixmap(":/Icons/Icon.png"));
+	dlg.setIcon(QPixmap(":/Icons/Icon_highres.png"));
 	dlg.setDescription("A free decision support system for germline and somatic variants.<br>Check the <a href='https://github.com/imgag/ngs-bits/blob/master/doc/GSvar/index.md'>GitHub page</a> for details.");
 	dlg.addLibVersionLine("htslib version: " + QString(hts_version()));
 	dlg.addLibVersionLine("Genome build: " + GSvarHelper::buildAsString());
@@ -3345,7 +3407,7 @@ void MainWindow::storeSomaticReportConfig()
 	//store
 	try
 	{
-		db.setSomaticReportConfig(ps_tumor_id, ps_normal_id, somatic_report_settings_.report_config, variants_, cnvs_, svs_, somatic_control_tissue_variants_, Helper::userName());
+		db.setSomaticReportConfig(ps_tumor_id, ps_normal_id, somatic_report_settings_.report_config, variants_, cnvs_, svs_, somatic_control_tissue_variants_, LoginManager::userLogin());
 	}
 	catch (Exception& e)
 	{
@@ -3367,12 +3429,12 @@ void MainWindow::storeReportConfig()
 		return;
 	}
 
-	//check if config exists and not edited by other user
+	//check if the config in NGSD was modified since it was loaded
 	int conf_id = db.reportConfigId(processed_sample_id);
 	if (conf_id!=-1)
 	{
 		QSharedPointer<ReportConfiguration> report_config = db.reportConfig(conf_id, variants_, cnvs_, svs_, res_);
-		if (report_config->lastUpdatedBy()!="" && report_config->lastUpdatedBy()!=LoginManager::userName())
+		if (report_config->lastUpdatedAt()!=report_settings_.report_config->lastUpdatedAt())
 		{
 			if (QMessageBox::question(this, "Storing report configuration", report_config->history() + "\n\nDo you want to override it?")==QMessageBox::No)
 			{
@@ -3384,9 +3446,9 @@ void MainWindow::storeReportConfig()
 	//store
 	try
 	{
-		report_settings_.report_config.data()->blockSignals(true); //block signals - otherwise the variantsChanged signal is emitted and storeReportConfig is called again, which leads to hanging of the application because of database locks
+		//Block signals while storing. Otherwise setReportConfig() can emit variantsChanged(), which calls this method recursively and can cause database locks.
+		const QSignalBlocker signal_blocker(report_settings_.report_config.data());
 		db.setReportConfig(processed_sample_id, report_settings_.report_config, variants_, cnvs_, svs_, res_);
-		report_settings_.report_config.data()->blockSignals(false);
 	}
 	catch (Exception& e)
 	{
@@ -3939,7 +4001,7 @@ void MainWindow::generateReportSomaticRTF()
 	//store somatic report config in NGSD
 	if(!dlg.skipNGSD())
 	{
-		db.setSomaticReportConfig(ps_tumor_id, ps_normal_id, somatic_report_settings_.report_config, variants_, cnvs_, svs_, somatic_control_tissue_variants_, Helper::userName());
+		db.setSomaticReportConfig(ps_tumor_id, ps_normal_id, somatic_report_settings_.report_config, variants_, cnvs_, svs_, somatic_control_tissue_variants_, LoginManager::userLogin());
 	}
 
 	QString destination_path; //path to rtf file
@@ -3978,24 +4040,24 @@ void MainWindow::generateReportSomaticRTF()
 			SomaticReportHelper report(GSvarHelper::build(), variants_, cnvs_, svs_, somatic_control_tissue_variants_, somatic_report_settings_);
 
 			//Store XML file with the same somatic report configuration settings
-            QElapsedTimer timer;
+			QElapsedTimer timer;
 
-			try
-			{
-				timer.start();
+	                try
+	                {
+		                timer.start();
 				QString tmp_xml = Helper::tempFileName(".xml");
 				report.storeXML(tmp_xml);
 				Helper::moveFile(tmp_xml, Settings::path("gsvar_xml_folder") + "\\" + somatic_report_settings_.tumor_ps + "-" + somatic_report_settings_.normal_ps + ".xml");
 
 				Log::perf("Generating somatic report XML took ", timer);
-			}
-			catch(Exception e)
-			{
-				QMessageBox::warning(this, "creation of XML file failed", e.message());
-			}
+	                }
+	                catch(Exception e)
+	                {
+		                QMessageBox::warning(this, "creation of XML file failed", e.message());
+	                }
 
-			//Generate RTF
-			timer.start();
+	                //Generate RTF
+	                timer.start();
 			QByteArray temp_filename = Helper::tempFileName(".rtf").toUtf8();
 			report.storeRtf(temp_filename);
 			Helper::moveFile(temp_filename, file_rep);
@@ -4208,8 +4270,8 @@ void MainWindow::generateReportGermline()
 	QString roi_name = ui_.filters->targetRegion().name;
 	if (roi_name!="") //remove date and prefix with '_'
 	{
-        roi_name.remove(QRegularExpression("_[0-9]{4}_[0-9]{2}_[0-9]{2}"));
-		roi_name = "_" + roi_name;
+		roi_name.remove(QRegularExpression("_[0-9]{4}_[0-9]{2}_[0-9]{2}"));
+	        roi_name = "_" + roi_name;
 	}
 	QString file_rep = QFileDialog::getSaveFileName(this, "Export report file", last_report_path_ + "/" + ps_name + roi_name + "_report_" + trio_suffix + type_suffix + "_" + QDate::currentDate().toString("yyyyMMdd") + ".html", "HTML files (*.html);;All files(*.*)");
 	if (file_rep=="") return;
@@ -4248,13 +4310,28 @@ void MainWindow::openProcessedSampleTabsCurrentAnalysis()
 
 void MainWindow::on_actionOpenProcessedSampleTabByName_triggered()
 {
-	ProcessedSampleSelector dlg(this, false);
-	if (!dlg.exec()) return;
+	bool ctrl_pressed = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);
+	if (ctrl_pressed) //batch mode
+	{
+		QStringList ps_list = QInputDialog::getMultiLineText(this, "Open processed samples", "Processed samples (one per line)").split("\n");
+		for (QString ps: std::as_const(ps_list))
+		{
+			ps = ps.trimmed();
+			if (ps.isEmpty() || ps[0]=='#') continue;
 
-	QString ps_name = dlg.processedSampleName();
-	if (ps_name.isEmpty()) return;
+			openProcessedSampleTab(ps);
+		}
+	}
+	else
+	{
+		ProcessedSampleSelector dlg(this, false);
+		if (!dlg.exec()) return;
 
-	openProcessedSampleTab(ps_name);
+		QString ps_name = dlg.processedSampleName();
+		if (ps_name.isEmpty()) return;
+
+		openProcessedSampleTab(ps_name);
+	}
 }
 
 void MainWindow::on_actionOpenSequencingRunTabByName_triggered()
@@ -4288,7 +4365,7 @@ QString MainWindow::selectGene()
 	//handle invalid gene name > check if it is a transcript name
 	if (selector->getId()=="")
 	{
-		int gene_id = db.geneIdOfTranscript(selector->text().toUtf8(), false, GSvarHelper::build());
+		int gene_id = db.geneIdOfTranscript(selector->text().toUtf8(), false);
 		if (gene_id!=-1)
 		{
 			return db.geneSymbol(gene_id);
@@ -4655,39 +4732,39 @@ void MainWindow::on_actionExportTestData_triggered()
 	NGSD db;
 	QMap<QString, QSet<int>> sql_history;
     QElapsedTimer timer;
-	QStringList base_tables = {
-		"user",
-		"device",
-		"disease_term",
-		"disease_gene",
-		"gene",
-		"gene_alias",
-		"gene_transcript",
-		"gene_exon",
-		"gene_pseudogene_relation",
-		"geneinfo_germline",
-		"genome",
-		"hpo_term",
-		"hpo_parent",
-		"hpo_genes",
-		"mid",
-		"omim_gene",
-		"omim_phenotype",
-		"omim_preferred_phenotype",
-		"preferred_transcripts",
-		"processing_system",
-		"project",
-		"qc_terms",
-        "repeat_expansion",
-		"sender",
-		"sequencing_run",
-		"somatic_pathway",
-		"somatic_pathway_gene",
-		"somatic_gene_role",
-		"runqc_read",
-		"runqc_lane",
-		"species",
-		"cspec_data"
+        QStringList base_tables = {
+	        "user",
+	        "device",
+	        "disease_term",
+	        "disease_gene",
+	        "gene",
+	        "gene_alias",
+	        "gene_transcript",
+	        "gene_exon",
+	        "gene_pseudogene_relation",
+	        "geneinfo_germline",
+	        "genome",
+	        "hpo_term",
+	        "hpo_parent",
+	        "hpo_genes",
+	        "mid",
+	        "omim_gene",
+	        "omim_phenotype",
+	        "omim_preferred_phenotype",
+	        "preferred_transcripts",
+	        "processing_system",
+	        "project",
+	        "qc_terms",
+	"repeat_expansion",
+	        "sender",
+	        "sequencing_run",
+	        "somatic_pathway",
+	        "somatic_pathway_gene",
+	        "somatic_gene_role",
+	        "runqc_read",
+	        "runqc_lane",
+	        "species",
+	        "cspec_data"
 	};
 
 	try
@@ -4745,9 +4822,9 @@ void MainWindow::on_actionExportTestData_triggered()
 			db.exportTable("sample_disease_info", output_stream, "sample_id='"+s_id+"'", &sql_history);
 			db.exportTable("processed_sample", output_stream, "id='"+ps_id+"'", &sql_history);
 			db.exportTable("processed_sample_qc", output_stream, "processed_sample_id='"+ps_id+"'", &sql_history);
-            db.exportTable("repeat_expansion_genotype", output_stream, "processed_sample_id='"+ps_id+"'", &sql_history);
+			db.exportTable("repeat_expansion_genotype", output_stream, "processed_sample_id='"+ps_id+"'", &sql_history);
 
-			QStringList variant_id_list = db.getValues("SELECT variant_id FROM detected_variant WHERE processed_sample_id='"+ps_id+"'");
+	                QStringList variant_id_list = db.getValues("SELECT variant_id FROM detected_variant WHERE processed_sample_id='"+ps_id+"'");
 			db.exportTable("variant", output_stream, "id IN ("+variant_id_list.join(", ")+")", &sql_history);
 			db.exportTable("detected_variant", output_stream, "processed_sample_id='"+ps_id+"'", &sql_history);
 
@@ -4782,7 +4859,7 @@ void MainWindow::on_actionExportTestData_triggered()
 }
 
 void MainWindow::on_actionExportSampleData_triggered()
-{	
+{
 	NGSD db;
 	QElapsedTimer timer;
 
@@ -4805,8 +4882,8 @@ void MainWindow::on_actionExportSampleData_triggered()
 		if (file_name.isEmpty()) return;
 
 		QSharedPointer<QFile> file = Helper::openFileForWriting(file_name, false);
-		QTextStream output_stream(file.data());		
-		output_stream.setEncoding(QStringConverter::Utf8);		
+		QTextStream output_stream(file.data());
+		output_stream.setEncoding(QStringConverter::Utf8);
 
 		QApplication::setOverrideCursor(Qt::BusyCursor);
 		timer.start();
@@ -5056,6 +5133,31 @@ void MainWindow::on_actionDetermineProxy_triggered()
 	QMessageBox::information(this, "Determine proxy for URL", "For the URL '" + url + "' the follwing proxies are used:\n" + proxies.join('\n'));
 }
 
+void MainWindow::on_actionCheckBamAccess_triggered()
+{
+	QString bam_file_url = ClientHelper::serverApiUrl()+"/assets/rna.bam";
+	try
+	{
+		BamReader reader(bam_file_url);
+		reader.setRegion("chr1", 998754, 998774);
+		BamAlignment alignment;
+		if (reader.chromosomeSize("chr1")!=248956422) THROW(Exception, "Wrong chromosome size in the header");
+		if (!reader.getNextAlignment(alignment)) THROW(FileAccessException, "Could not read the next alignment");
+	}
+	catch (Exception& e)
+	{
+		QMessageBox::critical(this, "Failed BAM check", "Could not access the BAM file '"+bam_file_url+"': " + e.message());
+		return;
+	}
+	catch (...)
+	{
+		QMessageBox::critical(this, "Failed BAM check", "Could not access the BAM file '"+bam_file_url+"'!");
+		return;
+	}
+
+	QMessageBox::information(this, "Successful BAM check", "BAM file '"+bam_file_url+"' has been accessed and is readable!");
+}
+
 void MainWindow::on_actionAnalysisTimePlot_triggered()
 {
 	AnalysisTimePlot* widget = new AnalysisTimePlot(this);
@@ -5216,7 +5318,7 @@ void MainWindow::exportVCF()
 
 		//store
 		QString folder = Settings::path("gsvar_variant_export_folder", true);
-		QString file_name = folder + QDir::separator() + QFileInfo(filename_).baseName() + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + Helper::userName() + ".vcf";
+		QString file_name = folder + QDir::separator() + QFileInfo(filename_).baseName() + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + LoginManager::userLogin() + ".vcf";
 
 		file_name = QFileDialog::getSaveFileName(this, "Export VCF", file_name, "VCF (*.vcf);;All files (*.*)");
 		if (file_name!="")
@@ -5267,7 +5369,7 @@ void MainWindow::exportHerediCareVCF()
 		if (id.isEmpty()) return;
 
 		//get export file name from user
-		QString file_name = Settings::path("gsvar_variant_export_folder", true) + QDir::separator() + id + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + Helper::userName() + ".vcf";
+		QString file_name = Settings::path("gsvar_variant_export_folder", true) + QDir::separator() + id + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + LoginManager::userLogin() + ".vcf";
 		file_name = QFileDialog::getSaveFileName(this, title, file_name, "VCF (*.vcf);;All files (*.*)");
 		if (file_name.isEmpty()) return;
 
@@ -5363,7 +5465,7 @@ void MainWindow::exportGSvar()
 
 		//store
 		QString folder = Settings::path("gsvar_variant_export_folder", true);
-		QString file_name = folder + QDir::separator() + QFileInfo(filename_).baseName() + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + Helper::userName() + ".GSvar";
+		QString file_name = folder + QDir::separator() + QFileInfo(filename_).baseName() + "_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + LoginManager::userLogin() + ".GSvar";
 
 		file_name = QFileDialog::getSaveFileName(this, "Export GSvar", file_name, "VCF (*.GSvar);;All files (*.*)");
 		if (file_name!="")
@@ -5657,7 +5759,7 @@ void MainWindow::uploadToClinvar(int variant_index1, int variant_index2)
 		}
 
 		data.report_variant_config_id1 = db.getValue("SELECT id FROM report_configuration_variant WHERE report_configuration_id=" + QString::number(rc_id) + " AND variant_id="
-													 + QString::number(data.variant_id1), false).toInt();
+		                                                                                         + QString::number(data.variant_id1), false).toInt();
 
 		if(data.submission_type == ClinvarSubmissionType::CompoundHeterozygous)
 		{
@@ -5671,7 +5773,7 @@ void MainWindow::uploadToClinvar(int variant_index1, int variant_index2)
 
 			//extract report variant id
 			data.report_variant_config_id2 = db.getValue("SELECT id FROM report_configuration_variant WHERE report_configuration_id=" + QString::number(rc_id) + " AND variant_id="
-														 + QString::number(data.variant_id2), false).toInt();
+			                                                                                         + QString::number(data.variant_id2), false).toInt();
 		}
 
 
@@ -5682,7 +5784,7 @@ void MainWindow::uploadToClinvar(int variant_index1, int variant_index2)
 	}
 	catch(Exception& e)
 	{
-        GUIHelper::showException(this, e, "ClinVar submission error");
+		GUIHelper::showException(this, e, "ClinVar submission error");
     }
 }
 
@@ -5690,14 +5792,14 @@ void MainWindow::updateSecureToken()
 {
     if (ClientHelper::isClientServerMode())
     {
-        LoginManager::renewLogin();
-        for(int i = 0; i < IgvSessionManager::count(); i++)
-        {
-            if (IgvSessionManager::get(i).isIgvRunning())
-            {
-                IgvSessionManager::get(i).execute(QStringList() << "SetAccessToken " + LoginManager::userToken() + " *" + Settings::string("server_host") + "*", false);
-            }
-        }
+	LoginManager::renewLogin();
+	for(int i = 0; i < IgvSessionManager::count(); i++)
+	{
+		if (IgvSessionManager::get(i).isIgvRunning())
+	    {
+		IgvSessionManager::get(i).execute(QStringList() << "SetAccessToken " + LoginManager::userToken() + " *" + Settings::string("server_host") + "*", false);
+	    }
+	}
     }
 }
 
@@ -5727,9 +5829,9 @@ void MainWindow::closeEvent(QCloseEvent* event)
 	loadFile();
 
     if (ClientHelper::isClientServerMode()) performLogout();
-	//here one could cancel closing the window by calling event->ignore()
+        //here one could cancel closing the window by calling event->ignore()
 
-	event->accept();
+        event->accept();
 }
 
 void MainWindow::refreshVariantTable(bool keep_widths, bool keep_heights)
@@ -6074,14 +6176,15 @@ void MainWindow::showMatchingCnvsAndSvs(BedLine v_reg)
 	}
 	catch(Exception& e)
 	{
-        GUIHelper::showException(this, e, "Showing matching CNVs and SVs failed!");
+		GUIHelper::showException(this, e, "Showing matching CNVs and SVs failed!");
     }
 }
 
 void MainWindow::closeAndLogout()
 {
-    if (ClientHelper::isClientServerMode()) performLogout();
-	close();
+	multi_instance_handler_.stopServer();
+	if (ClientHelper::isClientServerMode()) performLogout();
+        close();
 }
 
 void MainWindow::displayIgvHistoryTable()
@@ -6097,7 +6200,7 @@ void MainWindow::displayIgvHistoryTable()
 
 	//open new dialog
     IgvLogWidget* widget = new IgvLogWidget(this);
-	auto dlg = GUIHelper::createDialog(widget, "IGV command history");
+        auto dlg = GUIHelper::createDialog(widget, "IGV command history");
 	addModelessDialog(dlg);
 }
 
@@ -6154,6 +6257,69 @@ void MainWindow::setStyle(QString name)
 	QApplication::setStyle(style);
 }
 
+void MainWindow::openGSvarUrl(QUrl url)
+{
+	if (url.isEmpty()) return;
+	if (!LoginManager::active()) return;
+
+	QString title = "GSvar URL handling";
+
+	try
+	{
+		//make sure GSvar is shown
+		showNormal();
+		raise();
+		activateWindow();
+
+		//check if URL is valid
+		QString arg2 = url.path(QUrl::FullyDecoded).mid(1).trimmed();
+		if (!url.isValid() || url.scheme() != "gsvar" || arg2.isEmpty())
+		{
+			THROW(ArgumentException, "The provided GSvar URL is invalid:\n"+url.toString());
+		}
+
+		//process action
+		QString action = url.host();
+		if (action == "load")
+		{
+			if (openProcessedSampleFromNGSD(arg2, false))
+			{
+				QUrlQuery query(url);
+				if (query.hasQueryItem("filter"))
+				{
+					QString filter_name = query.queryItemValue("filter", QUrl::FullyDecoded);
+					if (!filter_name.isEmpty())
+					{
+						if (!ui_.filters->setFilter(filter_name)) QMessageBox::warning(this, title, "Filter name '" + filter_name + "' not found. Ignoring it!");
+					}
+				}
+				if (query.hasQueryItem("roi"))
+				{
+					QString roi_name = query.queryItemValue("roi", QUrl::FullyDecoded);
+					if (!roi_name.isEmpty())
+					{
+						if (!ui_.filters->setTargetRegionByDisplayName(roi_name)) QMessageBox::warning(this, title, "Target region name '" + roi_name + "' not found. Ignoring it!");
+					}
+				}
+			}
+		}
+		else if (action == "sample")
+		{
+			openProcessedSampleTab(arg2);
+		}
+		else if (action == "run")
+		{
+			openRunTab(arg2);
+		}
+		else THROW(ArgumentException, "The provided action '" + action + "' is not supported.");
+
+	}
+	catch (Exception& e)
+	{
+		QMessageBox::warning(this, title, e.message());
+	}
+}
+
 void MainWindow::on_actionVirusDetection_triggered()
 {
 	//get virus file
@@ -6202,6 +6368,43 @@ void MainWindow::on_actionClearLogFile_triggered()
 void MainWindow::on_actionOpenGSvarDataFolder_triggered()
 {
 	QDesktopServices::openUrl("file:///"+ QFileInfo(Log::fileName()).absolutePath());
+}
+
+void MainWindow::on_actionPingGSvarServer_triggered()
+{
+	QString title = "GSvar server ping";
+	try
+	{
+		HttpRequestHandler handler;
+		QElapsedTimer timer;
+		timer.start();
+		ServerReply reply = handler.get("https://"+Settings::string("server_host")+":"+Settings::string("server_port"));
+		int elapsed = timer.nsecsElapsed();
+		QMessageBox::information(this, title, title + " time: " + QString::number(elapsed/1000000.0, 'f', 2) + " ms"
+		                                        + "\nHTTP code: " + QString::number(reply.status_code));
+	}
+	catch (Exception& e)
+	{
+		QMessageBox::warning(this, title, "Failed: " + e.message());
+	}
+}
+
+void MainWindow::on_actionPingNgsdServer_triggered()
+{
+	QString title = "NGSD ping";
+	try
+	{
+		NGSD db;
+		QElapsedTimer timer;
+		timer.start();
+		db.getQuery().exec("SELECT 1");
+		int elapsed = timer.nsecsElapsed();
+		QMessageBox::information(this, title, title + " time: " + QString::number(elapsed/1000000.0, 'f', 2) + " ms");
+	}
+	catch (Exception& e)
+	{
+		QMessageBox::warning(this, title, "Failed: " + e.message());
+	}
 }
 
 void MainWindow::editVariantClassification(VariantList& variants, int index)
@@ -6652,12 +6855,12 @@ void MainWindow::storeCurrentVariantList()
 			HttpHeaders add_headers;
 			add_headers.insert("Accept", "application/json");
 			add_headers.insert("Content-Type", "application/json");
-            add_headers.insert("Content-Length", QByteArray::number(json_doc.toJson().size()));
+			add_headers.insert("Content-Length", QByteArray::number(json_doc.toJson().size()));
 
 	                QString reply = HttpRequestHandler().put(
-						ClientHelper::serverApiUrl() + "project_file?ps_url_id=" + ps_url_id + "&token=" + LoginManager::userToken(),
-						json_doc.toJson(),
-						add_headers
+			                        ClientHelper::serverApiUrl() + "project_file?ps_url_id=" + ps_url_id + "&token=" + LoginManager::userToken(),
+			                        json_doc.toJson(),
+			                        add_headers
 			                ).body;
 		}
 		catch (Exception& e)
@@ -6686,7 +6889,7 @@ void MainWindow::showNotification(QString text)
 
 	//update tooltip
     QStringList tooltips = notification_label_->toolTip().split("\n", Qt::SkipEmptyParts);
-	if (!tooltips.contains(text)) tooltips.prepend(text);
+        if (!tooltips.contains(text)) tooltips.prepend(text);
 	notification_label_->setToolTip(tooltips.join("<br>"));
 
 	//show popup
@@ -6700,36 +6903,17 @@ void MainWindow::variantRanking()
 	if (filename_.isEmpty()) return;
 	if (!LoginManager::active()) return;
 
-	//determine title
+	//init
 	QString algorithm = sender()->objectName();
 	QString title = "Ranking variants with algorithm '" + algorithm + "'";
-
-	//init
 	NGSD db;
-	QString ps_name = germlineReportSample();
 
-	PhenotypeList phenotypes = ui_.filters->phenotypes();
-	if (phenotypes.isEmpty())
-	{
-		QString sample_id = db.sampleId(ps_name);
-		phenotypes = db.getSampleData(sample_id).phenotypes;
-		if (phenotypes.isEmpty())
-		{
-			QMessageBox::warning(this, title, "Phenotype data missing. Please set a phenotype filter!");
-			return;
-		}
-		else
-		{
-			int button = QMessageBox::information(this, title, "No phenotype filter set.\nDo you want to use phenotype information of the sample from NGSD?", QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes);
-			if (button==QMessageBox::No) return;
-		}
-	}
-
-	QApplication::setOverrideCursor(Qt::BusyCursor);
 	try
 	{
 		//create phenotype list
-		QHash<Phenotype, BedFile> phenotype_rois;		
+		QHash<Phenotype, BedFile> phenotype_rois;
+		PhenotypeList phenotypes = getPhenotypeList(title);
+		if (phenotypes.isEmpty()) return;
 		for (const Phenotype& pheno : std::as_const(phenotypes))
 		{
 			//pheno > genes
@@ -6755,8 +6939,6 @@ void MainWindow::variantRanking()
 		ui_.filters->reset(true);
 		ui_.filters->setFilter("GSvar score/rank");
 
-		QApplication::restoreOverrideCursor();
-
 		//show warnings
 		if (result.warnings.count()>0)
 		{
@@ -6765,7 +6947,6 @@ void MainWindow::variantRanking()
 	}
 	catch(Exception& e)
 	{
-		QApplication::restoreOverrideCursor();
 		QMessageBox::warning(this, title, "An error occurred:\n" + e.message());
 	}
 }
@@ -6787,8 +6968,8 @@ void MainWindow::applyFilters(bool debug_time)
 	try
 	{
 		//apply main filter
-        QElapsedTimer timer;
-		timer.start();
+		QElapsedTimer timer;
+	        timer.start();
 
 		const FilterCascade& filter_cascade = ui_.filters->filters();
 
@@ -7140,5 +7321,35 @@ void MainWindow::performLogout()
     LoginManager::logout();
 }
 
+QString MainWindow::viewerApp(bool only_igv)
+{
+	if (!only_igv && Settings::boolean("igv_use_gsviewer_instead", true))
+	{
+		return QCoreApplication::applicationDirPath() + QDir::separator() + "GSviewer.exe";
+	}
+	else
+	{
+		return Settings::path("igv_app").trimmed();
+	}
+}
 
-
+PhenotypeList MainWindow::getPhenotypeList(QString title)
+{
+	PhenotypeList phenotypes = ui_.filters->phenotypes();
+	if (phenotypes.isEmpty())
+	{
+		NGSD db;
+		QString sample_id = db.sampleId(germlineReportSample());
+		phenotypes = db.getSampleData(sample_id).phenotypes;
+		if (phenotypes.isEmpty())
+		{
+			QMessageBox::warning(this, title, "Phenotype data missing. Please set a phenotype filter!");
+		}
+		else
+		{
+			int button = QMessageBox::information(this, title, "No phenotype filter set.\nDo you want to use phenotype information of the sample from NGSD?", QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes);
+			if (button==QMessageBox::No) return PhenotypeList{};
+		}
+	}
+	return phenotypes;
+}

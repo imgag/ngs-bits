@@ -107,7 +107,6 @@ SomaticReportHelper::SomaticReportHelper(GenomeBuild build, const VariantList& v
 	for(int i=0; i<somatic_vl_.count(); ++i)
 	{
 		QByteArray gene = selectSomaticTranscript(db_, somatic_vl_[i].transcriptAnnotations(snv_index_coding_splicing_)).gene;
-		Variant var = somatic_vl_[i];
 
 		if(important_genes.contains(gene))
 		{
@@ -1273,15 +1272,15 @@ RtfTable SomaticReportHelper::signatureTable()
 
 void SomaticReportHelper::signatureTableHelper(RtfTable &table, QString file, const QMap<QByteArray, QByteArray>& descriptions, const QByteArray& type)
 {
-	if (file.trimmed().isEmpty())
+	VersatileFile stream(file);
+
+	if (file.trimmed().isEmpty() || ! stream.exists())
 	{
 		RtfTableRow row;
 		row.addCell(doc_.maxWidth(), "Die Mutationssignaturen des Typs " + type + " konnten nicht berechnet werden.");
 		table.addRow(row);
 		return;
 	}
-
-	VersatileFile stream(file);
 
 	try
 	{
@@ -2155,4 +2154,3 @@ double SomaticReportHelper::getTumorContentBioinf()
 	return -1;
 
 }
-

@@ -105,7 +105,6 @@ QString LoginManager::userLogin()
 	return instance().user_login_;
 }
 
-
 QString LoginManager::userName()
 {
 	return instance().user_name_;
@@ -151,6 +150,11 @@ QString LoginManager::userPassword()
 	return password;
 }
 
+void LoginManager::setUserPassword(const QString &password)
+{
+	instance().user_password_ = password;
+}
+
 bool LoginManager::active()
 {
 	return !instance().user_login_.isEmpty();
@@ -168,8 +172,17 @@ void LoginManager::login(QString user, QString password, bool test_db)
 	manager.user_name_ = db.userName(manager.user_id_);
 	manager.user_password_ = password;
 
-	//update last login
-	db.getQuery().exec("UPDATE user SET last_login=NOW() WHERE id='" + QString::number(manager.user_id_) + "'");
+	QDateTime last_login = db.userLastLogin(manager.user_login_);
+	if (last_login.isNull()) return;
+
+	//update last login date and time
+	updateLastLogin(manager.user_id_, test_db);
+}
+
+void LoginManager::updateLastLogin(int id, bool test_db)
+{
+	NGSD db(test_db);
+	db.getQuery().exec("UPDATE user SET last_login=NOW() WHERE id='" + QString::number(id) + "'");
 }
 
 void LoginManager::renewLogin()
@@ -202,11 +215,12 @@ void LoginManager::renewLogin()
 		// request a new token, if the current one is about to expire (30 minutes in advance)
         if ((login_time + valid_period - (0.5 * 3600)) < QDateTime::currentDateTime().toSecsSinceEpoch())
 		{
+			Log::info("The current token is about to expire, it is being replaced");
 			if ((user_login.isEmpty()) || (user_password.isEmpty())) return;
             setAllTokens(user_login, user_password);
 		}
 	}
-    else if (session_info.contains("expired"))
+	else
     {
         // the server could not return session info, the current token is likely expired
         Log::info("Token has expired, request a new one");

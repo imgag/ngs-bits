@@ -367,10 +367,9 @@ void AnalysisStatusWidget::showContextMenu(QPoint pos)
 				return;
 			}
 			FileLocation analysis_job_gsvar_file = GlobalServiceProvider::database().analysisJobGSvarFile(id);
-
 			if (!analysis_job_gsvar_file.exists)
 			{
-				QMessageBox::warning(this, "Loading error", "The requested file does not exist");
+				QMessageBox::warning(this, "Loading error", "The requested GSvar file does not exist");
 				return;
 			}
 			emit loadFile(analysis_job_gsvar_file.filename);
@@ -670,7 +669,7 @@ void AnalysisStatusWidget::applyFilters()
 	//user filter
 	if (ui_.f_mine->isChecked())
 	{
-		QString f_user = Helper::userName();
+		QString f_user = LoginManager::userLogin();
 		for (int r=0; r<ui_.analyses->rowCount(); ++r)
 		{
 			QTableWidgetItem* item = ui_.analyses->item(r, 1);

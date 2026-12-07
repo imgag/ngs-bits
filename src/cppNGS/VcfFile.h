@@ -5,12 +5,7 @@
 #include "KeyValuePair.h"
 #include "ChromosomalIndex.h"
 #include "VariantList.h"
-#include "htslib/bgzf.h"
-
-#define BGZF_NO_COMPRESSION         10
-#define BGZF_GZIP_COMPRESSION		0
-#define BGZF_BEST_SPEED             1
-#define BGZF_BEST_COMPRESSION       9
+#include <zlib.h>
 
 ///Handling of VCF and VCF.GZ files
 class CPPNGSSHARED_EXPORT VcfFile
@@ -45,7 +40,7 @@ public:
 	void load(const QString& filename, bool stdin_if_file_empty = false);
 
 	///Stores the data in a file
-	void store(const QString& filename, bool stdout_if_file_empty = false, int compression_level = BGZF_NO_COMPRESSION) const;
+	void store(const QString& filename, bool stdout_if_file_empty = false, int compression_level = Z_NO_COMPRESSION) const;
 	///Stores a VCF file as a TSV representaton
 	void storeAsTsv(const QString& filename);
 
@@ -138,7 +133,7 @@ public:
 	///Remove contig headers of chromosomes that are not unsed. If used chromosomes are not given, they are automatically determined from the loaded VCF lines.
 	void removeUnusedContigHeaders(QSet<QByteArray> used_chrs = QSet<QByteArray>());
 
-	///Clear cache of strings and string lists used to reduce memory consumption.
+	///Clears the application-wide StringPool and VCF string-list cache. Existing owning values remain valid.
 	static void clearCache();
 
 private:
@@ -241,8 +236,6 @@ private:
 	//for using the parse functions in testing
 	friend class VcfLine_Test;
 
-	//caching function to store each QByteArray only once
-	static QByteArray strCache(const QByteArray& str, bool clear_cache=false);
 	//caching function to store each QByteArrayList only once
 	static QByteArrayList strArrayCache(const QByteArrayList& str, bool clear_cache=false);
 };

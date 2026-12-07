@@ -197,15 +197,23 @@ public:
 	void load(const QString& file_name);
 	///Loads the header, but no content lines.
 	void loadHeaderOnly(const QString& file_name);
+	const QString& filename() const
+	{
+		return filename_;
+	}
 
 	///Returns if the file is valid. It is invalid e.g. after default-construction or calling clear().
-	bool isValid() const;
+	bool isValid() const
+	{
+		return !filename_.isEmpty();
+	}
 
 	///Returns if the file contains somatic structural variants.
 	bool isSomatic() const;
 
 	void clear()
 	{
+		filename_.clear();
 		annotation_headers_.clear();
 		headers_.clear();
 		lines_.clear();
@@ -255,6 +263,11 @@ public:
     {
         lines_.removeAt(index);
     }
+	///Restricts the list to the given number of structural variants.
+	void resize(int size)
+	{
+		lines_.resize(size);
+	}
 
 	///returns index of annotation, -1 if not found
 	int annotationIndexByName(const QByteArray& name, bool error_on_mismatch = true) const;

@@ -133,7 +133,28 @@ private:
         add_headers.insert("Content-Type", "text/html");
 		add_headers.insert("Range", "bytes=0-5,5-8");
         IS_THROWN(HttpException, HttpRequestHandler().get(ClientHelper::serverApiUrl(), add_headers));
-	}	
+	}
+
+	TEST_METHOD(test_partial_content_chunk_border)
+	{
+		if (!ServerHelper::settingsValid(true))
+		{
+			SKIP("Server has not been configured correctly");
+		}
+
+		QByteArray reply;
+		HttpHeaders add_headers;
+		add_headers.insert("Accept", "text/html");
+		add_headers.insert("Content-Type", "text/html");
+		add_headers.insert("Range", "bytes=0-20480");
+		int code = sendGetRequest(reply, ClientHelper::serverApiUrl() + "assets/20kb.txt", add_headers);
+		if (code == 0)
+		{
+			SKIP("This test requieres a running server");
+		}
+		I_EQUAL(code, 206);
+		S_EQUAL(reply.mid(reply.size()-7, 6), "ABCDEF");
+	}
 
 	TEST_METHOD(test_token_based_authentication)
 	{
@@ -376,7 +397,7 @@ private:
         }
 
         QString filename_small = ClientHelper::serverApiUrl() + "assets/ancestry_hg38.vcf.gz";
-        AncestryEstimates ancestry_small = Statistics::ancestry(GenomeBuild::HG38, filename_small);
+		AncestryEstimates ancestry_small = Statistics::ancestry(filename_small);
         I_EQUAL(ancestry_small.snps, 2126);
         F_EQUAL2(ancestry_small.afr, 0.4984, 0.001);
         F_EQUAL2(ancestry_small.eur, 0.0241, 0.001);
@@ -385,8 +406,8 @@ private:
         S_EQUAL(ancestry_small.population, "AFR");
 
         QString filename_large = ClientHelper::serverApiUrl() + "assets/NA12878_58_var_annotated.vcf.gz";
-        AncestryEstimates ancestry_large = Statistics::ancestry(GenomeBuild::HG38, filename_large);
-        // AncestryEstimates ancestry = Statistics::ancestry(GenomeBuild::HG38, TESTDATA("data/NA12878_58_var_annotated.vcf.gz"));
+		AncestryEstimates ancestry_large = Statistics::ancestry(filename_large);
+		// AncestryEstimates ancestry = Statistics::ancestry(TESTDATA("data/NA12878_58_var_annotated.vcf.gz"));
 
         I_EQUAL(ancestry_large.snps, 2907);
         F_EQUAL2(ancestry_large.afr, 0.00860332, 0.001);
