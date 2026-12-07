@@ -4674,13 +4674,6 @@ void MainWindow::on_actionSample_triggered()
 	addModelessDialog(dlg);
 }
 
-void MainWindow::on_actionSampleGroup_triggered()
-{
-	DBTableAdministration* widget = new DBTableAdministration("sample_group");
-	auto dlg = GUIHelper::createDialog(widget, "Sample group administration");
-	addModelessDialog(dlg);
-}
-
 void MainWindow::on_actionSender_triggered()
 {
 	DBTableAdministration* widget = new DBTableAdministration("sender");
