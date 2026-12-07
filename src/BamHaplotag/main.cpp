@@ -614,11 +614,11 @@ private:
 	//Tags the reads and collects the votes of tagged reads for unphased variants. If 'out' is empty, no BAM/CRAM file is written.
 	static void tagReads(QString in, QString out, QString ref_file, const Parameters& params, int threads, const QHash<QByteArray, QVector<HapVariant>>& vars_by_chr, QVector<QVarLengthArray<VoteCount, 1>>& votes, ReadStats& stats)
 	{
-		BamReader reader(in, ref_file);
+		BamReader reader(in, ref_file, threads);
 		std::unique_ptr<BamWriter> writer;
 		if (!out.isEmpty())
 		{
-			writer.reset(new BamWriter(out, ref_file));
+			writer.reset(new BamWriter(out, ref_file, threads));
 			writer->writeHeader(reader);
 		}
 		FastaFileIndex reference(ref_file);

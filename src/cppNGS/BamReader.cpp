@@ -507,7 +507,7 @@ void BamReader::checkChromosomeLengths(const QString& ref_genome)
 	}
 }
 
-void BamReader::init(const QString& bam_file, QString ref_genome)
+void BamReader::init(const QString& bam_file, QString ref_genome, int threads)
 {
 	//open file
 	if (fp_==nullptr)
@@ -517,7 +517,7 @@ void BamReader::init(const QString& bam_file, QString ref_genome)
 
 	//apply optimizations
 	hts_set_cache_size(fp_, 100*1024*1024); //100MB - helps for repeated queries in nearby regions by avoiding repeated parsing and unpacking of the same BAM/CRAM block
-	hts_set_threads(fp_, 1); //one extra thread for decompression
+	hts_set_threads(fp_, threads); //extra threads for decompression
 
 	//read header
 	header_ = sam_hdr_read(fp_);
@@ -562,11 +562,11 @@ BamReader::BamReader(const QString& bam_file)
 	init(bam_file);
 }
 
-BamReader::BamReader(const QString& bam_file, QString ref_genome)
+BamReader::BamReader(const QString& bam_file, QString ref_genome, int threads)
 	: bam_file_(Helper::canonicalPath(bam_file))
 	, fp_(sam_open(bam_file.toUtf8().constData(), "r"))
 {
-	init(bam_file, ref_genome);
+	init(bam_file, ref_genome, threads);
 }
 
 BamReader::~BamReader()
