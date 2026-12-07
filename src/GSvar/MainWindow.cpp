@@ -2268,7 +2268,7 @@ void MainWindow::on_actionOpen_triggered()
 {
 	//get file to open
 	QString path = Settings::path("path_variantlists", true);
-	QString filename = QFileDialog::getOpenFileName(this, "Open variant list", path, "GSvar files (*.GSvar);;All files (*.*)");
+	QString filename = QFileDialog::getOpenFileName(this, "Open variant list", path, "GSvar files (*.GSvar *.GSvar.gz);;All files (*.*)");
 	if (filename=="") return;
 
 	//update data
