@@ -411,6 +411,9 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 			case PathType::MANTA_EVIDENCE:
 				file_list = file_locator->getMantaEvidenceFiles(return_if_missing);
 				break;
+			case PathType::MRJD_EVIDENCE:
+				file_list = file_locator->getMRJDEvidenceFiles(return_if_missing);
+				break;
 			case PathType::CIRCOS_PLOT:
 				file_list = file_locator->getCircosPlotFiles(return_if_missing);
 				break;

@@ -42,6 +42,26 @@ private:
 		I_EQUAL(manta_files.length(), 1);
 		S_EQUAL(manta_files[0].filename, sample_folder+"/manta_evid/NA12878_03_manta_evidence.bam");
 
+		FileLocationList mrjd_files = fp.getMRJDEvidenceFiles(true);
+		I_EQUAL(mrjd_files.length(), 1);
+		S_EQUAL(mrjd_files[0].filename, sample_folder+"/mrjd/NA12878_03_mrjd_remapping.cram");
+
+		FileLocation methylation_all_file = fp.getMethylationTrackFile();
+		S_EQUAL(methylation_all_file.filename, sample_folder+"/VariantFilter_in_modkit_track.bed.gz");
+
+		FileLocation methylation_hp1_file = fp.getMethylationTrackFileHP1();
+		S_EQUAL(methylation_hp1_file.filename, sample_folder+"/VariantFilter_in_modkit_track_hp1.bed.gz");
+
+		FileLocation methylation_hp2_file = fp.getMethylationTrackFileHP2();
+		S_EQUAL(methylation_hp2_file.filename, sample_folder+"/VariantFilter_in_modkit_track_hp2.bed.gz");
+
+		FileLocation phasing_track_file = fp.getPhasingTrackFile();
+		S_EQUAL(phasing_track_file.filename, sample_folder+"/VariantFilter_in_phasing_track.bed");
+
+		FileLocation epigen_file = fp.getEpigenFile();
+		S_EQUAL(epigen_file.filename, sample_folder+"/VariantFilter_in_epigen.tsv");
+
+
 
 		// Multi
 		filename = "data_in/VariantFilter_in_multi.GSvar";

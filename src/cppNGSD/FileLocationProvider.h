@@ -68,6 +68,8 @@ public:
 	virtual FileLocationList getRepeatExpansionFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific reads supporting structural variant calls (BAM format)
 	virtual FileLocationList getMantaEvidenceFiles(bool return_if_missing) const = 0;
+	//Returns sample-specific reads mapped to a custom genome with combined pseudo-gene/gene region (BAM format)
+	virtual FileLocationList getMRJDEvidenceFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific polygenic risk score files (TSV format)
 	virtual FileLocationList getPrsFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific CIRCOS plot files.

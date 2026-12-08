@@ -130,13 +130,13 @@ FileLocation FileLocationProviderLocal::getMethylationTrackFile() const
 FileLocation FileLocationProviderLocal::getMethylationTrackFileHP1() const
 {
 	QString file = ps_folder_ + ps_ + "_modkit_track_hp1.bed.gz";
-	return FileLocation{ps_, PathType::METHYLATION_TRACK, file, QFile::exists(file)};
+	return FileLocation{ps_, PathType::METHYLATION_TRACK_HP1, file, QFile::exists(file)};
 }
 
 FileLocation FileLocationProviderLocal::getMethylationTrackFileHP2() const
 {
 	QString file = ps_folder_ + ps_ + "_modkit_track_hp2.bed.gz";
-	return FileLocation{ps_, PathType::METHYLATION_TRACK, file, QFile::exists(file)};
+	return FileLocation{ps_, PathType::METHYLATION_TRACK_HP2, file, QFile::exists(file)};
 }
 
 FileLocation FileLocationProviderLocal::getPhasingTrackFile() const
@@ -236,6 +236,21 @@ FileLocationList FileLocationProviderLocal::getMantaEvidenceFiles(bool return_if
 		QString folder = loc.value.left(loc.value.length()-loc.key.length());
 
 		FileLocation file = FileLocation{loc.key, PathType::MANTA_EVIDENCE, folder + "manta_evid/" + loc.key + "_manta_evidence.bam", false};
+		addToList(file, output, return_if_missing);
+	}
+
+	return output;
+}
+
+FileLocationList FileLocationProviderLocal::getMRJDEvidenceFiles(bool return_if_missing) const
+{
+	FileLocationList output;
+
+	foreach(const KeyValuePair& loc, getBaseLocations())
+	{
+		QString folder = loc.value.left(loc.value.length()-loc.key.length());
+
+		FileLocation file = FileLocation{loc.key, PathType::MRJD_EVIDENCE, folder + "mrjd/" + loc.key + "_mrjd_remapping.cram", false};
 		addToList(file, output, return_if_missing);
 	}
 
@@ -369,7 +384,6 @@ FileLocationList FileLocationProviderLocal::getParaphaseEvidenceFiles(bool retur
 
 	return output;
 }
-
 
 FileLocationList FileLocationProviderLocal::getCopyNumberCallFiles(bool return_if_missing) const
 {

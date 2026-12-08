@@ -35,6 +35,7 @@ enum class PathType
 	ROH, //ROH file (TSV format)
 	PRS, //polygenic risk scores (TSV format)
 	MANTA_EVIDENCE, //Reads that were used for structural variant calling (BAM format)
+	MRJD_EVIDENCE, //Mapping of reads from pseudo gene regions to a custom genome with combined pseudo-gene/gene regions (BAM format)
 	COPY_NUMBER_RAW_DATA, //Copy number estimates based on coverage (SEG format)
 	CNV_RAW_DATA_CALL_REGIONS,//Copy number raw data for call regions (SEG format)
 	CIRCOS_PLOT, //CIRCOS plot (PNG format)
@@ -182,6 +183,8 @@ struct FileLocation
 				return "CNV_RAW_DATA_CALL_REGIONS";
 			case PathType::MANTA_EVIDENCE:
 				return "MANTA_EVIDENCE";
+			case PathType::MRJD_EVIDENCE:
+				return "MRJD_EVIDENCE";
 			case PathType::OTHER:
 				return "OTHER";
 			case PathType::REPEAT_EXPANSIONS:
@@ -258,7 +261,6 @@ struct FileLocation
 				return "METHYLATION_COHORT_IMAGE";
 			case PathType::PARAPHASE_EVIDENCE:
 				return "PARAPHASE_EVIDENCE";
-
 			case PathType::METHYLATION_TRACK:
 				return "METHYLATION_TRACK";
 			case PathType::METHYLATION_TRACK_HP1:
@@ -289,6 +291,7 @@ struct FileLocation
 		if (in_upper == "COPY_NUMBER_RAW_DATA") return PathType::COPY_NUMBER_RAW_DATA;
 		if (in_upper == "CNV_RAW_DATA_CALL_REGIONS") return PathType::CNV_RAW_DATA_CALL_REGIONS;
 		if (in_upper == "MANTA_EVIDENCE") return PathType::MANTA_EVIDENCE;
+		if (in_upper == "MRJD_EVIDENCE") return PathType::MRJD_EVIDENCE;
 		if (in_upper == "REPEAT_EXPANSIONS") return PathType::REPEAT_EXPANSIONS;
 		if (in_upper == "LOWCOV_BED") return PathType::LOWCOV_BED;
 		if (in_upper == "MSI") return PathType::MSI;
@@ -363,6 +366,8 @@ struct FileLocation
 				return "copy-number raw data for call regions";
 			case PathType::MANTA_EVIDENCE:
 				return "evidence BAM file for structural variants";
+			case PathType::MRJD_EVIDENCE:
+				return "evidence BAM file for MRJD caller";
 			case PathType::REPEAT_EXPANSIONS:
 				return "repeat expansions";
 			case PathType::LOWCOV_BED:

@@ -567,8 +567,12 @@ void MainWindow::userSpecificDebugFunction()
 			FileLocation phasing_track = GlobalServiceProvider::fileLocationProvider().getPhasingTrackFile();
 			qDebug() << phasing_track.filename << phasing_track.exists;
 			//epigen track
-			FileLocation epigen_file= GlobalServiceProvider::fileLocationProvider().getPhasingTrackFile();
+			FileLocation epigen_file= GlobalServiceProvider::fileLocationProvider().getEpigenFile();
 			qDebug() << epigen_file.filename << epigen_file.exists;
+			//MRJD File
+			FileLocation mrjd_file = GlobalServiceProvider::fileLocationProvider().getMRJDEvidenceFiles(true).at(0);
+			qDebug() << mrjd_file.filename << mrjd_file.exists;
+
 		}
 		else if (user=="ahott1a1")
 		{

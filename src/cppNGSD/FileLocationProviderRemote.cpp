@@ -205,6 +205,11 @@ FileLocationList FileLocationProviderRemote::getMantaEvidenceFiles(bool return_i
 	return getFileLocationsByType(PathType::MANTA_EVIDENCE, return_if_missing);
 }
 
+FileLocationList FileLocationProviderRemote::getMRJDEvidenceFiles(bool return_if_missing) const
+{
+	return getFileLocationsByType(PathType::MRJD_EVIDENCE, return_if_missing);
+}
+
 FileLocationList FileLocationProviderRemote::getCircosPlotFiles(bool return_if_missing) const
 {
 	return getFileLocationsByType(PathType::CIRCOS_PLOT, return_if_missing);

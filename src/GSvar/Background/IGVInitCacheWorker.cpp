@@ -65,6 +65,13 @@ void IGVInitCacheWorker::process()
         {
             IgvSessionManager::get(0).addLocationToCache(file, false);
         }
+
+		//MRJD evidence file
+		FileLocationList mrjd_files = GlobalServiceProvider::fileLocationProvider().getMRJDEvidenceFiles(true);
+		foreach(const FileLocation& file, mrjd_files)
+		{
+			IgvSessionManager::get(0).addLocationToCache(file, false);
+		}
     }
 
     //sample low-coverage

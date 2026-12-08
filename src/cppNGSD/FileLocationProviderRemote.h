@@ -38,6 +38,7 @@ public:
 	FileLocationList getCnvCoverageFiles(bool return_if_missing) const override;
 	FileLocationList getBafFiles(bool return_if_missing) const override;
 	FileLocationList getMantaEvidenceFiles(bool return_if_missing) const override;
+	FileLocationList getMRJDEvidenceFiles(bool return_if_missing) const override;
 
 	FileLocationList getCircosPlotFiles(bool return_if_missing) const override;
 	FileLocationList getVcfFiles(bool return_if_missing) const override;
