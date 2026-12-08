@@ -497,7 +497,6 @@
      <addaction name="actionRepeatExpansion"/>
      <addaction name="actionReportPolymorphisms"/>
      <addaction name="actionSample"/>
-     <addaction name="actionSampleGroup"/>
      <addaction name="actionSender"/>
      <addaction name="actionSpecies"/>
      <addaction name="actionStudy"/>
@@ -989,11 +988,6 @@
   <action name="actionProcessingSystem">
    <property name="text">
     <string>Processing system</string>
-   </property>
-  </action>
-  <action name="actionSampleGroup">
-   <property name="text">
-    <string>Sample group</string>
    </property>
   </action>
   <action name="actionSender">

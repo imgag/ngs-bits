@@ -907,32 +907,6 @@ ENGINE = InnoDB
 DEFAULT CHARACTER SET = utf8;
 
 -- -----------------------------------------------------
--- Table `nm_sample_sample_group`
--- -----------------------------------------------------
-CREATE  TABLE IF NOT EXISTS `nm_sample_sample_group`
-(
-  `id` INT(11) NOT NULL AUTO_INCREMENT,
-  `sample_group_id` INT(11) NOT NULL,
-  `sample_id` INT(11) NOT NULL,
-  PRIMARY KEY (`id`),
-  INDEX `fk_sample_group_has_sample_sample1` (`sample_id` ASC),
-  INDEX `fk_sample_group_has_sample_sample_group1` (`sample_group_id` ASC),
-  CONSTRAINT `fk_sample_group_has_sample_sample1`
-    FOREIGN KEY (`sample_id`)
-    REFERENCES `sample` (`id`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION,
-  CONSTRAINT `fk_sample_group_has_sample_sample_group1`
-    FOREIGN KEY (`sample_group_id`)
-    REFERENCES `sample_group` (`id`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION
-)
-ENGINE = InnoDB
-DEFAULT CHARACTER SET = utf8;
-
-
--- -----------------------------------------------------
 -- Table `detected_somatic_variant`
 -- -----------------------------------------------------
 CREATE  TABLE IF NOT EXISTS `detected_somatic_variant`

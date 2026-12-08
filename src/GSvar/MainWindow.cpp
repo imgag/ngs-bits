@@ -2286,7 +2286,7 @@ void MainWindow::on_actionOpen_triggered()
 {
 	//get file to open
 	QString path = Settings::path("path_variantlists", true);
-	QString filename = QFileDialog::getOpenFileName(this, "Open variant list", path, "GSvar files (*.GSvar);;All files (*.*)");
+	QString filename = QFileDialog::getOpenFileName(this, "Open variant list", path, "GSvar files (*.GSvar *.GSvar.gz);;All files (*.*)");
 	if (filename=="") return;
 
 	//update data
@@ -4689,13 +4689,6 @@ void MainWindow::on_actionSample_triggered()
 {
 	DBTableAdministration* widget = new DBTableAdministration("sample");
 	auto dlg = GUIHelper::createDialog(widget, "Sample administration");
-	addModelessDialog(dlg);
-}
-
-void MainWindow::on_actionSampleGroup_triggered()
-{
-	DBTableAdministration* widget = new DBTableAdministration("sample_group");
-	auto dlg = GUIHelper::createDialog(widget, "Sample group administration");
 	addModelessDialog(dlg);
 }
 
