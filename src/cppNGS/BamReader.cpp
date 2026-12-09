@@ -327,6 +327,23 @@ int BamAlignment::tagi(const QByteArray& tag) const
 	return i;
 }
 
+void BamAlignment::setTagInt(const QByteArray& tag, int value)
+{
+	if (bam_aux_update_int(aln_, tag.constData(), value)!=0)
+	{
+		THROW(FileAccessException, "Could not set tag '" + tag + "' to value " + QString::number(value) + " in alignment.");
+	}
+}
+
+void BamAlignment::removeTag(const QByteArray& tag)
+{
+	uint8_t* data = bam_aux_get(aln_, tag.constData());
+	if (data!=nullptr && bam_aux_del(aln_, data)!=0)
+	{
+		THROW(FileAccessException, "Could not remove tag '" + tag + "' from alignment.");
+	}
+}
+
 void BamAlignment::addTag(const QByteArray& tag, char type, const QByteArray& value)
 {
 	if (bam_aux_append(aln_, tag, type, value.length()+1, reinterpret_cast<const unsigned char*>(value.constData()))==-1)
@@ -490,7 +507,7 @@ void BamReader::checkChromosomeLengths(const QString& ref_genome)
 	}
 }
 
-void BamReader::init(const QString& bam_file, QString ref_genome)
+void BamReader::init(const QString& bam_file, QString ref_genome, int threads)
 {
 	//open file
 	if (fp_==nullptr)
@@ -500,7 +517,7 @@ void BamReader::init(const QString& bam_file, QString ref_genome)
 
 	//apply optimizations
 	hts_set_cache_size(fp_, 100*1024*1024); //100MB - helps for repeated queries in nearby regions by avoiding repeated parsing and unpacking of the same BAM/CRAM block
-	hts_set_threads(fp_, 1); //one extra thread for decompression
+	hts_set_threads(fp_, threads); //extra threads for decompression
 
 	//read header
 	header_ = sam_hdr_read(fp_);
@@ -545,11 +562,11 @@ BamReader::BamReader(const QString& bam_file)
 	init(bam_file);
 }
 
-BamReader::BamReader(const QString& bam_file, QString ref_genome)
+BamReader::BamReader(const QString& bam_file, QString ref_genome, int threads)
 	: bam_file_(Helper::canonicalPath(bam_file))
 	, fp_(sam_open(bam_file.toUtf8().constData(), "r"))
 {
-	init(bam_file, ref_genome);
+	init(bam_file, ref_genome, threads);
 }
 
 BamReader::~BamReader()
