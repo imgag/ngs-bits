@@ -13,14 +13,15 @@
 #include <algorithm>
 #include <vector>
 
-//Heterozygous biallelic variant: phased variants are used to tag reads, unphased variants are phased by the tagged reads.
+//Heterozygous variant with two different alleles in the genotype (biallelic '0/1' or multi-allelic, e.g. '1/2'): phased variants are used to tag reads, unphased variants are phased by the tagged reads.
 struct HapVariant
 {
 	int pos; //0-based position of the first REF base
 	QByteArray ref;
-	QByteArray alt;
+	int gt_allele[2]; //allele indices of the genotype, sorted (e.g. 0 and 1 for '0/1', 1 and 2 for '1/2')
+	QByteArray allele[2]; //sequences of the two genotype alleles (REF for index 0)
 	int ps; //phase set (phased variants only)
-	bool alt_on_hp1; //phased variants only: ALT allele is on haplotype 1 (GT '1|0')
+	bool second_on_hp1; //phased variants only: the second genotype allele is on haplotype 1 (e.g. GT '1|0' or '2|1')
 	int index; //unphased variants: index in the list of variants to phase, -1 for phased variants
 };
 
@@ -36,7 +37,7 @@ struct Vote
 {
 	int index; //index of the variant to phase
 	int ps; //phase set of the read
-	int orientation; //0: REF allele on haplotype 1 (GT '0|1'), 1: ALT allele on haplotype 1 (GT '1|0')
+	int orientation; //0: first genotype allele on haplotype 1 (e.g. GT '0|1'), 1: second genotype allele on haplotype 1 (e.g. GT '1|0')
 };
 
 //Read statistics
@@ -161,11 +162,21 @@ struct Buffers
 {
 	QVector<Hit> hits;
 	std::vector<char> query;
-	std::vector<char> alt;
+	std::vector<char> hap;
 	std::vector<int> row;
 };
 
-//Detects the allele of a variant in a read by re-alignment of the read sequence around the variant to the REF and ALT haplotype (see whatshap 'realign'). Returns 0 for REF, 1 for ALT and -1 if undecided.
+//Builds the haplotype sequence of one allele between 'ref_start' and 'ref_end'.
+static void buildHaplotype(std::vector<char>& hap, const char* ref_data, int ref_start, int ref_end, int pos, int ref_len, const QByteArray& allele)
+{
+	hap.clear();
+	hap.insert(hap.end(), ref_data + ref_start, ref_data + pos);
+	hap.insert(hap.end(), allele.constData(), allele.constData() + allele.length());
+	if (pos + ref_len < ref_end) hap.insert(hap.end(), ref_data + pos + ref_len, ref_data + ref_end);
+}
+
+//Detects the allele of a variant in a read by re-alignment of the read sequence around the variant to the haplotypes of the two genotype alleles (see whatshap 'realign').
+//Returns 0 for the first genotype allele (REF for '0/1'), 1 for the second one and -1 if undecided.
 static int detectAllele(const BamAlignment& al, const CigarData& cigar, const Hit& hit, const HapVariant& v, const Sequence& seq, int window, Buffers& buffers)
 {
 	const int op_split = cigar.opType(hit.cigar_index);
@@ -208,18 +219,23 @@ static int detectAllele(const BamAlignment& al, const CigarData& cigar, const Hi
 		query[i-query_start] = al.base(i);
 	}
 
-	//ALT haplotype
-	std::vector<char>& alt = buffers.alt;
-	alt.clear();
+	//haplotypes of the two genotype alleles
 	const char* ref_data = seq.constData();
-	alt.insert(alt.end(), ref_data + ref_start, ref_data + v.pos);
-	alt.insert(alt.end(), v.alt.constData(), v.alt.constData() + v.alt.length());
-	if (v.pos + ref_len < ref_end) alt.insert(alt.end(), ref_data + v.pos + ref_len, ref_data + ref_end);
-
-	int dist_ref = editDistance(query.data(), query.size(), ref_data + ref_start, ref_end - ref_start, buffers.row);
-	int dist_alt = editDistance(query.data(), query.size(), alt.data(), alt.size(), buffers.row);
-	if (dist_ref<dist_alt) return 0;
-	if (dist_alt<dist_ref) return 1;
+	int dist[2];
+	for (int a=0; a<2; ++a)
+	{
+		if (v.gt_allele[a]==0)
+		{
+			dist[a] = editDistance(query.data(), query.size(), ref_data + ref_start, ref_end - ref_start, buffers.row);
+		}
+		else
+		{
+			buildHaplotype(buffers.hap, ref_data, ref_start, ref_end, v.pos, ref_len, v.allele[a]);
+			dist[a] = editDistance(query.data(), query.size(), buffers.hap.data(), buffers.hap.size(), buffers.row);
+		}
+	}
+	if (dist[0]<dist[1]) return 0;
+	if (dist[1]<dist[0]) return 1;
 	return -1;
 }
 
@@ -313,7 +329,7 @@ static void processBatch(Batch* batch, const Parameters& params)
 			if (v.index>=0) continue;
 			int allele = detectAllele(al, cigar, hit, v, chr->seq, params.window, buffers);
 			if (allele<0) continue;
-			bool on_hp1 = (allele==1)==v.alt_on_hp1;
+			bool on_hp1 = (allele==1)==v.second_on_hp1;
 			int i = 0;
 			while (i<ps_counts.count() && ps_counts[i].ps!=v.ps) ++i;
 			if (i==ps_counts.count()) ps_counts.append(PsCount{v.ps, 0, 0});
@@ -390,8 +406,9 @@ public:
 		setExtendedDescription(QStringList()
 							   << "Combines 'whatshap haplotag' and 'whatshap haplotagphase':"
 							   << "1) Haplotagging: Each read is assigned to the haplotype (HP tag) and phase set (PS tag) supported by most heterozygous phased variants (GT '0|1' or '1|0' with PS) of the VCF file."
-							   << "   Alleles are detected by re-alignment of the read sequence around the variant to the REF and ALT haplotype, as in whatshap."
-							   << "2) Phasing: Unphased heterozygous PASS variants (GT '0/1') are phased by the alleles observed in the tagged reads, if enough reads agree on phase set and orientation."
+							   << "   Alleles are detected by re-alignment of the read sequence around the variant to the haplotypes of the two genotype alleles (REF and ALT for '0/1'), as in whatshap."
+							   << "   Phased multi-allelic variants (e.g. GT '1|2') are used for tagging as well."
+							   << "2) Phasing: Unphased heterozygous PASS variants (GT '0/1', or e.g. '1/2' for multi-allelic variants) are phased by the alleles observed in the tagged reads, if enough reads agree on phase set and orientation."
 							   << "3) Re-tagging: The reads are tagged again in a second pass over the BAM/CRAM file, using the phased variants of the VCF file and the variants phased in step 2."
 							   << "   This tags reads that cover no phased variant of the input, e.g. reads that only cover indels phased in step 2. Use 'single_pass' to skip it (output BAM/CRAM written in the first pass)."
 							   << "Phased variants and all other VCF records are written unchanged. HP/PS/PC/PQ tags of previous runs are removed from all reads."
@@ -411,6 +428,7 @@ public:
 		addFlag("single_pass", "One pass over the BAM/CRAM file: reads are tagged only with the phased variants of the input VCF (no re-tagging with the variants phased by the tagged reads).");
 		addInt("threads", "Number of threads used.", true, 1);
 
+		changeLog(2026, 12, 9, "Phasing of multi-allelic variants (e.g. GT '1/2').");
 		changeLog(2026, 12, 5, "Initial version.");
 	}
 
@@ -505,7 +523,7 @@ public:
 					const PhaseResult& result = results[v.index];
 					if (result.ps==0) continue;
 					v.ps = result.ps;
-					v.alt_on_hp1 = result.orientation==1;
+					v.second_on_hp1 = result.orientation==1;
 					v.index = -1;
 				}
 			}
@@ -550,12 +568,28 @@ private:
 		return true;
 	}
 
-	//Returns if REF and ALT are a simple biallelic variant (no symbolic alleles, breakends or multiple alleles).
-	static bool isSimpleVariant(const QByteArray& ref, const QByteArray& alt)
+	//Returns if the allele is a plain sequence (no symbolic allele, breakend or spanning deletion '*').
+	static bool isSequence(const QByteArray& allele)
 	{
-		if (ref.isEmpty() || alt.isEmpty() || ref==alt) return false;
-		for (char c : ref) if (c!='A' && c!='C' && c!='G' && c!='T' && c!='N') return false;
-		for (char c : alt) if (c!='A' && c!='C' && c!='G' && c!='T' && c!='N') return false;
+		if (allele.isEmpty()) return false;
+		for (char c : allele) if (c!='A' && c!='C' && c!='G' && c!='T' && c!='N') return false;
+		return true;
+	}
+
+	//Parses a diploid genotype with two different allele indices (e.g. '0/1', '2|1'). Returns false otherwise (haploid, missing or homozygous alleles).
+	//'first' and 'second' are the alleles in the order of the genotype.
+	static bool parseHetGenotype(const QByteArray& gt, int alt_count, int& first, int& second, bool& phased)
+	{
+		int sep = gt.indexOf('|');
+		phased = sep>=0;
+		if (!phased) sep = gt.indexOf('/');
+		if (sep<0) return false;
+		bool ok1 = false;
+		bool ok2 = false;
+		first = gt.left(sep).toInt(&ok1);
+		second = gt.mid(sep+1).toInt(&ok2);
+		if (!ok1 || !ok2 || first==second) return false;
+		if (first<0 || second<0 || first>alt_count || second>alt_count) return false;
 		return true;
 	}
 
@@ -573,34 +607,45 @@ private:
 			QByteArrayList parts = line.split('\t');
 			if (parts.count()<10) continue;
 			QByteArray ref = parts[3].toUpper();
-			QByteArray alt = parts[4].toUpper();
-			if (!isSimpleVariant(ref, alt)) continue;
+			QByteArrayList alts = parts[4].toUpper().split(',');
+			if (!isSequence(ref)) continue;
 			QByteArray gt;
 			QByteArray ps_str;
 			if (!parseSample(parts, gt, ps_str)) continue;
+			int first = 0;
+			int second = 0;
+			bool phased = false;
+			if (!parseHetGenotype(gt, alts.count(), first, second, phased)) continue;
 
 			HapVariant v;
 			v.pos = parts[1].toInt() - 1;
 			v.ref = ref;
-			v.alt = alt;
+			v.gt_allele[0] = std::min(first, second);
+			v.gt_allele[1] = std::max(first, second);
+			bool valid = true;
+			for (int a=0; a<2; ++a)
+			{
+				v.allele[a] = v.gt_allele[a]==0 ? ref : alts[v.gt_allele[a]-1];
+				if (!isSequence(v.allele[a]) || (v.gt_allele[a]>0 && v.allele[a]==ref)) valid = false;
+			}
+			if (!valid) continue;
 			v.ps = 0;
-			v.alt_on_hp1 = false;
+			v.second_on_hp1 = false;
 			v.index = -1;
-			if (gt=="0|1" || gt=="1|0")
+			if (phased)
 			{
 				bool ok = false;
 				v.ps = ps_str.toInt(&ok);
 				if (!ok) continue; //phased without phase set: not used
-				v.alt_on_hp1 = gt=="1|0";
+				v.second_on_hp1 = first==v.gt_allele[1];
 				++c_phased;
 			}
-			else if (gt=="0/1" || gt=="1/0")
+			else
 			{
 				if (parts[6]!="PASS" && parts[6]!=".") continue;
 				v.index = phase_lines.count();
 				phase_lines << record;
 			}
-			else continue;
 			vars_by_chr[parts[0]].append(v);
 		}
 
@@ -783,7 +828,14 @@ private:
 					}
 					QByteArrayList sample = parts[9].split(':');
 					while (sample.count()<format.count()) sample << ".";
-					sample[format.indexOf("GT")] = result.orientation==0 ? "0|1" : "1|0";
+					//genotype alleles in sorted order (orientation 0: first allele on haplotype 1)
+					const int i_gt = format.indexOf("GT");
+					QByteArray gt = sample[i_gt];
+					QByteArrayList gt_parts = gt.split(gt.contains('|') ? '|' : '/');
+					int a1 = gt_parts[0].toInt();
+					int a2 = gt_parts[1].toInt();
+					if (a1>a2) std::swap(a1, a2);
+					sample[i_gt] = result.orientation==0 ? QByteArray::number(a1) + "|" + QByteArray::number(a2) : QByteArray::number(a2) + "|" + QByteArray::number(a1);
 					sample[i_ps] = QByteArray::number(result.ps);
 					parts[9] = sample.join(':');
 					line = parts.join('\t');

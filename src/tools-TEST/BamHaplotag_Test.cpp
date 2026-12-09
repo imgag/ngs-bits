@@ -31,4 +31,17 @@ private:
 		BAM_TO_TEXT(TESTDATA("data_out/BamHaplotag_out2.bam"), "out/BamHaplotag_out2.expected.txt");
 		COMPARE_FILES("out/BamHaplotag_out2.bam.txt", "out/BamHaplotag_out2.expected.txt");
 	}
+
+	//multi-allelic variant: HG002 ONT, unphased multi-allelic heterozygous insertion '2/1' at chr20:734610 is phased as '1|2' (as in GIAB v5.0q), unphased indel at chr20:733573 as '1|0'
+	TEST_METHOD(multi_allelic)
+	{
+		SKIP_IF_NO_HG38_GENOME();
+
+		QString ref_file = Settings::string("reference_genome", true);
+		EXECUTE("BamHaplotag", "-in " + TESTDATA("data_in/BamHaplotag_in2.bam") + " -vcf " + TESTDATA("data_in/BamHaplotag_in2.vcf") + " -out out/BamHaplotag_out3.bam -out_vcf out/BamHaplotag_out3.vcf -ref " + ref_file);
+		COMPARE_FILES("out/BamHaplotag_out3.vcf", TESTDATA("data_out/BamHaplotag_out3.vcf"));
+		BAM_TO_TEXT("out/BamHaplotag_out3.bam", "out/BamHaplotag_out3.bam.txt");
+		BAM_TO_TEXT(TESTDATA("data_out/BamHaplotag_out3.bam"), "out/BamHaplotag_out3.expected.txt");
+		COMPARE_FILES("out/BamHaplotag_out3.bam.txt", "out/BamHaplotag_out3.expected.txt");
+	}
 };
