@@ -27,6 +27,7 @@ public:
 		changeLog(2024, 11, 21, "Implemented handling of phased GT");
 		changeLog(2025, 10, 20, "Implemented support for FORMAT and INFO fields of type 'G'");
 		changeLog(2026, 12, 9, "Phased genotypes: other ALT alleles are set to the reference allele, e.g. '1|2' is split into '1|0' and '0|1' (before: '1|.' and '.|1').");
+		changeLog(2026, 12, 9, "Bugfix: genotypes with allele indices above 9 (e.g. '0|12' was split into '0|1' for ALT 1, 2 and 12).");
     }
 
 	///Return ID from FORMAT/INFO line
@@ -249,11 +250,14 @@ public:
 
 							//check for phased GT
 							bool phased = sample_values[j].contains('|');
+							//alleles of the GT (compared as a whole, e.g. allele '12' does not contain allele '1')
+							QByteArrayList gt_alleles = QByteArray(sample_values[j]).replace('|', '/').split('/');
 
 							for (int a = 0; a < alt.length(); ++a)
 							{
-								int allele_count = sample_values[j].count(QByteArray::number(a+1));
-								int wt_count = sample_values[j].count('0');
+								const QByteArray allele = QByteArray::number(a+1);
+								int allele_count = gt_alleles.count(allele);
+								int wt_count = gt_alleles.count("0");
 								if (allele_count==0 && wt_count==2)
 								{
 									if (phased)
@@ -266,7 +270,7 @@ public:
 								{
 									if (phased)
 									{
-										if (sample_values[j].startsWith('0')) new_samples_per_allele[a][i] = "0|.";
+										if (gt_alleles[0]=="0") new_samples_per_allele[a][i] = "0|.";
 										else new_samples_per_allele[a][i] = ".|0";
 									}
 									else new_samples_per_allele[a][i] = "./0";
@@ -283,7 +287,7 @@ public:
 								{
 									if (phased)
 									{
-										if (sample_values[j].startsWith('0')) new_samples_per_allele[a][i] = "0|1";
+										if (gt_alleles[0]=="0") new_samples_per_allele[a][i] = "0|1";
 										else new_samples_per_allele[a][i] = "1|0";
 									}
 									else new_samples_per_allele[a][i] = "0/1";
@@ -292,7 +296,7 @@ public:
 								{
 									if (phased)
 									{
-										if (sample_values[j].startsWith(QByteArray::number(a+1))) new_samples_per_allele[a][i] = "1|.";
+										if (gt_alleles[0]==allele) new_samples_per_allele[a][i] = "1|.";
 										else new_samples_per_allele[a][i] = ".|1";
 									}
 									else new_samples_per_allele[a][i] = "./1";
