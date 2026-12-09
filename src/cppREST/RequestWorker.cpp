@@ -267,8 +267,11 @@ void RequestWorker::run()
 				return;
 			}
 
-			sendResponseDataPart(ssl_socket, response.getStatusLine());
-			sendResponseDataPart(ssl_socket, response.getHeaders());
+			QByteArray response_headers;
+			response_headers.reserve(response.getStatusLine().size() + response.getHeaders().size());
+			response_headers += response.getStatusLine();
+			response_headers += response.getHeaders();
+			sendResponseDataPart(ssl_socket, response_headers);
 
 			quint64 pos = 0;
             quint64 file_size = streamed_file->size();
@@ -282,7 +285,6 @@ void RequestWorker::run()
 				}
 			}
 
-			long chunk_size = STREAM_CHUNK_SIZE;
 			QByteArray data;
 			QList<ByteRange> ranges = response.getByteRanges();
 			int ranges_count = ranges.count();
@@ -295,35 +297,36 @@ void RequestWorker::run()
             // Range request
 			for (int i = 0; i < ranges_count; ++i)
             {
-                Log::info(EndpointManager::formatResponseMessage(parsed_request, "Byte range [" + QString::number(ranges[i].start) + ", " + QString::number(ranges[i].end) + "] from " + QString::number(file_size) + " bytes in total: " + response.getFilename() + user_info + client_type));
-                chunk_size = STREAM_CHUNK_SIZE;
+                Log::info(EndpointManager::formatResponseMessage(parsed_request, "Byte range [" + QString::number(ranges[i].start) + ", " + QString::number(ranges[i].end) + "] from " + QString::number(file_size) + " bytes in total: " + response.getFilename() + user_info + client_type));				
 				pos = ranges[i].start;
 				if (ranges_count > 1)
 				{
-					sendResponseDataPart(ssl_socket, "--"+response.getBoundary()+"\r\n");
-					sendResponseDataPart(ssl_socket, "Content-Type: application/octet-stream\r\n");
-					sendResponseDataPart(ssl_socket, "Content-Range: bytes " + QByteArray::number(ranges[i].start) + "-" + QByteArray::number(ranges[i].end) + "/" + QByteArray::number(file_size) + "\r\n");
-					sendResponseDataPart(ssl_socket, "\r\n");
+					QByteArray part_headers;
+					part_headers += "--" + response.getBoundary() + "\r\n";
+					part_headers += "Content-Type: application/octet-stream\r\n";
+					part_headers += "Content-Range: bytes " + QByteArray::number(ranges[i].start) + "-" + QByteArray::number(ranges[i].end) + "/" + QByteArray::number(file_size) + "\r\n\r\n";
+					sendResponseDataPart(ssl_socket, part_headers);
 				}
-				while(pos<(ranges[i].end+1))
+
+				if (!streamed_file->seek(pos))
 				{
-					if ((is_terminated_) || (ssl_socket->state() == QSslSocket::SocketState::UnconnectedState) || (ssl_socket->state() == QSslSocket::SocketState::ClosingState))
-                    {
-                        Log::info(EndpointManager::formatResponseMessage(parsed_request, "Range streaming request process has been terminated: " + response.getFilename() + user_info + client_type));
-                        streamed_file->close();
+					Log::error("Could not seek to requested byte range");
+					return;
+				}
+
+				while (pos <= ranges[i].end)
+				{
+					if (is_terminated_ || ssl_socket->state() == QSslSocket::SocketState::UnconnectedState || ssl_socket->state() == QSslSocket::SocketState::ClosingState)
+					{
+						streamed_file->close();
 						return;
 					}
+					const qint64 bytes_remaining = ranges[i].end - pos + 1;
+					const qint64 bytes_to_read = qMin(STREAM_CHUNK_SIZE, bytes_remaining);
+					data = streamed_file->read(bytes_to_read);
 
-					if (pos > (file_size-1)) break;
-                    streamed_file->seek(pos);
+					if (data.isEmpty()) break;
 
-					if ((pos+chunk_size)>(ranges[i].end+1))
-					{
-						chunk_size = ranges[i].end - pos + 1;
-					}
-
-					if (chunk_size <= 0) break;
-                    data = streamed_file->read(chunk_size);
 					sendResponseDataPart(ssl_socket, data);
 					pos += data.size();
 				}
@@ -333,34 +336,35 @@ void RequestWorker::run()
 				{
 					sendResponseDataPart(ssl_socket, "--" + response.getBoundary() + "--\r\n");
 				}
-
 			}
 
 			// Regular stream
 			if (ranges_count == 0)
 			{
-                while(!streamed_file->atEnd())
+				while (!streamed_file->atEnd())
 				{
-					if ((pos > file_size) || (is_terminated_) || (ssl_socket->state() == QSslSocket::SocketState::UnconnectedState) || (ssl_socket->state() == QSslSocket::SocketState::ClosingState))
-                    {
-                        Log::info(EndpointManager::formatResponseMessage(parsed_request, "Streaming request process has been terminated: " + response.getFilename() + user_info + client_type));
-                        streamed_file->close();
+					if (is_terminated_ || ssl_socket->state() == QSslSocket::SocketState::UnconnectedState || ssl_socket->state() == QSslSocket::SocketState::ClosingState)
+					{
+						Log::info("Streaming request process has been terminated: " + response.getFilename());
+						streamed_file->close();
 						return;
 					}
+					data = streamed_file->read(STREAM_CHUNK_SIZE);
 
-                    streamed_file->seek(pos);
-                    data = streamed_file->read(chunk_size);
-					pos = pos + chunk_size;
+					if (data.isEmpty()) break;
 
 					if (transfer_encoding_chunked)
 					{
-						// Should be used for chunked transfer (without content-lenght)
-						sendResponseDataPart(ssl_socket, intToHex(data.size()).toUtf8()+"\r\n");
-						sendResponseDataPart(ssl_socket, data.append("\r\n"));
+						QByteArray framed_chunk;
+						framed_chunk.reserve(data.size() + 16);
+						framed_chunk += intToHex(data.size()).toUtf8();
+						framed_chunk += "\r\n";
+						framed_chunk += data;
+						framed_chunk += "\r\n";
+						sendResponseDataPart(ssl_socket, framed_chunk);
 					}
 					else
 					{
-						// Keep connection alive and add data incrementally in parts (content-lenght is specified)
 						sendResponseDataPart(ssl_socket, data);
 					}
 				}
@@ -369,12 +373,7 @@ void RequestWorker::run()
             streamed_file->close();
 
 			// Should be used for chunked transfer (without content-lenght)
-			if (transfer_encoding_chunked)
-			{
-				sendResponseDataPart(ssl_socket, "0\r\n");
-				sendResponseDataPart(ssl_socket, "\r\n");
-			}
-
+			if (transfer_encoding_chunked) sendResponseDataPart(ssl_socket, "0\r\n\r\n");
 			closeConnection(ssl_socket);
 			return;
 		}
@@ -431,10 +430,21 @@ void RequestWorker::closeConnection(QSharedPointer<QSslSocket> socket)
 
 	if (!socket || socket->state() == QAbstractSocket::UnconnectedState) return;
 
-	socket->flush();
-	socket->waitForBytesWritten(params_.socket_write_timeout);
-	socket->disconnectFromHost();
+	QElapsedTimer timer;
+	timer.start();
 
+	// Drain pending output before closing the connection.
+	while (socket->bytesToWrite() > 0)
+	{
+		const int remaining_timeout = params_.socket_write_timeout - static_cast<int>(timer.elapsed());
+		if (remaining_timeout <= 0 || !socket->waitForBytesWritten(remaining_timeout))
+		{
+			Log::warn("Timed out while draining socket: " + socket->errorString());
+			break;
+		}
+	}
+
+	socket->disconnectFromHost();
 	if (socket->state() != QAbstractSocket::UnconnectedState)
 	{
 		socket->waitForDisconnected(params_.socket_write_timeout);
@@ -452,12 +462,22 @@ void RequestWorker::sendResponseDataPart(QSharedPointer<QSslSocket> socket, cons
 
 void RequestWorker::sendEntireResponse(QSharedPointer<QSslSocket> socket, const HttpResponse& response)
 {
-	if (response.getStatusCode() > 200) Log::warn("The server returned " + QString::number(response.getStatusCode()) + " - " + HttpUtils::convertResponseStatusToReasonPhrase(response.getStatus()));
-	if (socket->state() != QSslSocket::SocketState::UnconnectedState)
+	if (response.getStatusCode() > 200)
 	{
-		socket->write(response.getStatusLine());
-		socket->write(response.getHeaders());
-		socket->write(response.getPayload());
+		Log::warn("The server returned " + QString::number(response.getStatusCode()) + " - " + HttpUtils::convertResponseStatusToReasonPhrase(response.getStatus()));
 	}
+
+	if (socket && socket->state() != QSslSocket::SocketState::UnconnectedState)
+	{
+		QByteArray response_data;
+		response_data.reserve(response.getStatusLine().size() + response.getHeaders().size() + response.getPayload().size());
+
+		response_data += response.getStatusLine();
+		response_data += response.getHeaders();
+		response_data += response.getPayload();
+
+		sendResponseDataPart(socket, response_data);
+	}
+
 	closeConnection(socket);
 }

@@ -106,9 +106,7 @@ void SslServer::checkPoolStatus()
                     cmd_args.append(admin_emails);
                     process.start("sendmail", cmd_args);
 
-                    if (!process.waitForStarted()) {
-                        Log::error("Failed to start sendmail process for reporting hanging threads");
-                    }
+					if (!process.waitForStarted()) Log::error("Failed to start sendmail process for reporting hanging threads");
 
                     // Write the message to stdin of sendmail
                     process.write(message.toUtf8());

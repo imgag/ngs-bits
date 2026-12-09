@@ -1,5 +1,4 @@
 #include "RequestParser.h"
-#include <QRegularExpression>
 #include "Settings.h"
 #include "Log.h"
 #include "Exceptions.h"
@@ -34,7 +33,7 @@ HttpRequest RequestParser::parse(QByteArray *request) const
 			parsed_request.setMethod(inferRequestMethod(request_info[0].toUpper()));
 
 			QString path = QString(request_info[1]);
-			path.replace(QRegularExpression("/+"), "/");
+			path.replace(slash_regex, "/");
 			QList<QString> path_items = path.split('/');
 
 			parsed_request.setPrefix(getRequestPrefix(path_items));
@@ -56,10 +55,13 @@ HttpRequest RequestParser::parse(QByteArray *request) const
 		if (header_separator > -1)
 		{
 			QList<QByteArray> header_values = body[i].mid(header_separator+1).trimmed().split(',');
-			for (int h = 0; h < header_values.count(); ++h)
+			const QByteArray header_name = body[i].left(header_separator).toLower();
+
+			for (const QByteArray& header_value : header_values)
 			{
-				if (header_values[h].trimmed().length() == 0) continue;
-				parsed_request.addHeader(body[i].left(header_separator).toLower(), header_values[h].trimmed());
+				const QByteArray value = header_value.trimmed();
+				if (value.isEmpty()) continue;
+				parsed_request.addHeader(header_name, value);
 			}
 		}
 	}
@@ -179,12 +181,25 @@ HttpRequest RequestParser::parse(QByteArray *request) const
 QList<QByteArray> RequestParser::getRawRequestHeaders(const QByteArray& input) const
 {
 	QList<QByteArray> output;
-	QList<QByteArray> request_items = input.split(end_of_line);
-	for (int i = 0; i < request_items.count(); ++i)
+
+	int start = 0;
+	const int input_size = input.size();
+	const int eol_size = 1;
+
+	while (start < input_size)
 	{
-		if (request_items.value(i).trimmed().isEmpty()) return output;
-		output.append(request_items.value(i).trimmed());
+		int end = input.indexOf(end_of_line, start);
+		if (end == -1) end = input_size;
+
+		QByteArray line = input.mid(start, end - start).trimmed();
+		if (line.isEmpty()) break;
+
+		output.append(std::move(line));
+
+		if (end == input_size) break;
+		start = end + eol_size;
 	}
+
 	return output;
 }
 
@@ -216,23 +231,37 @@ QList<QByteArray> RequestParser::getKeyValuePair(const QByteArray& input) const
 
 QMap<QString, QString> RequestParser::getVariables(const QByteArray& input) const
 {
-	QMap<QString, QString> url_vars {};
-	QList<QByteArray> var_list = input.split('&');
+	QMap<QString, QString> result;
+	int start = 0;
 
-	for (int i = 0; i < var_list.count(); ++i)
+	while (start < input.size())
 	{
-		QList<QByteArray> pair = getKeyValuePair(var_list[i]);
-		if (pair.length()==2) url_vars.insert(pair[0], pair[1]);
+		int end = input.indexOf('&', start);
+		if (end == -1) end = input.size();
+		const int equals = input.indexOf('=', start);
+
+		if (equals >= start && equals < end)
+		{
+			if (input.indexOf('=', equals + 1) >= end || input.indexOf('=', equals + 1) == -1)
+			{
+				result.insert(QString(input.mid(start, equals - start)), QString(input.mid(equals + 1, end - equals - 1)));
+			}
+		}
+
+		start = end + 1;
 	}
 
-	return url_vars;
+	return result;
 }
 
 QByteArray RequestParser::getVariableSequence(const QByteArray& url) const
 {
-	QByteArray var_string;
-	if (url.indexOf('?') == -1) return var_string;
-	return url.split('?')[1];
+	const int start = url.indexOf('?');
+	if (start == -1) return {};
+	const int end = url.indexOf('?', start + 1);
+	if (end == -1) return url.mid(start + 1);
+
+	return url.mid(start + 1, end - start - 1);
 }
 
 QString RequestParser::getRequestPrefix(const QList<QString>& path_items) const
@@ -278,30 +307,14 @@ QList<QString> RequestParser::getRequestPathParams(const QList<QString>& path_it
 
 RequestMethod RequestParser::inferRequestMethod(const QByteArray& input) const
 {
-	if (input.toUpper() == QByteArrayLiteral("GET"))
-	{
-		return RequestMethod::GET;
-	}
-	if (input.toUpper() == QByteArrayLiteral("POST"))
-	{
-		return RequestMethod::POST;
-	}
-	if (input.toUpper() == QByteArrayLiteral("DELETE"))
-	{
-		return RequestMethod::DELETE;
-	}
-	if (input.toUpper() == QByteArrayLiteral("PUT"))
-	{
-		return RequestMethod::PUT;
-	}
-	if (input.toUpper() == QByteArrayLiteral("PATCH"))
-	{
-		return RequestMethod::PATCH;
-	}
-	if (input.toUpper() == QByteArrayLiteral("HEAD"))
-	{
-		return RequestMethod::HEAD;
-	}
+	const QByteArray method = input.toUpper();
+
+	if (method == "GET")    return RequestMethod::GET;
+	if (method == "POST")   return RequestMethod::POST;
+	if (method == "DELETE") return RequestMethod::DELETE;
+	if (method == "PUT")    return RequestMethod::PUT;
+	if (method == "PATCH")  return RequestMethod::PATCH;
+	if (method == "HEAD")   return RequestMethod::HEAD;
 
 	THROW(ArgumentException, "Unsupported request method");
 }
