@@ -297,6 +297,16 @@ class CPPNGSSHARED_EXPORT FilterFactory
 		static const QMap<QString, FilterBase*(*)()>& getRegistry();
 };
 
+//Region filter
+class CPPNGSSHARED_EXPORT FilterRegion
+	: public FilterBase
+{
+public:
+	FilterRegion();
+	QString toText() const override;
+	void apply(const VariantList& variants, FilterResult& result) const override;
+};
+
 //Allele-frequency filter
 class CPPNGSSHARED_EXPORT FilterAlleleFrequency
 	: public FilterBase

@@ -671,6 +671,7 @@ const QMap<QString, FilterBase*(*)()>& FilterFactory::getRegistry()
 
 	if (output.isEmpty())
 	{
+		output["Region"] = &createInstance<FilterRegion>;
 		output["Allele frequency"] = &createInstance<FilterAlleleFrequency>;
 		output["Allele frequency (sub-populations)"] = &createInstance<FilterSubpopulationAlleleFrequency>;
 		output["Genes"] = &createInstance<FilterGenes>;
@@ -754,6 +755,39 @@ const QMap<QString, FilterBase*(*)()>& FilterFactory::getRegistry()
 
 /*************************************************** concrete filters for small variants ***************************************************/
 
+FilterRegion::FilterRegion()
+{
+	name_ = "Region";
+	description_ = QStringList() << "Filter based on genomic region.";
+	initParameters({
+					Parameter("region", "Genomic region", ParameterType::STRING, {})
+				   },
+				   {
+					{"region", QByteArray("")}
+				   });
+	checkIsRegistered();
+}
+
+QString FilterRegion::toText() const
+{
+	return name() + " " + getString("region");
+}
+
+void FilterRegion::apply(const VariantList& variants, FilterResult& result) const
+{
+	if (!enabled_) return;
+
+	//check parameters
+	BedLine reg = BedLine::fromString(getString("region"));
+
+	for(int i=0; i<variants.count(); ++i)
+	{
+		if (!result.flags()[i]) continue;
+
+		result.flags()[i] = variants[i].overlapsWith(reg);
+	}
+}
+
 FilterAlleleFrequency::FilterAlleleFrequency()
 {
 	name_ = "Allele frequency";
@@ -801,7 +835,6 @@ void FilterAlleleFrequency::apply(const VariantList& variants, FilterResult& res
 				&& variants[i].annotations()[i_gnomad].toDouble()<=max_af;
 		}
 	}
-
 }
 
 FilterGenes::FilterGenes()
