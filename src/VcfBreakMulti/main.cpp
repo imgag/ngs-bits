@@ -26,6 +26,7 @@ public:
 		changeLog(2018, 10, 18, "Initial implementation.");
 		changeLog(2024, 11, 21, "Implemented handling of phased GT");
 		changeLog(2025, 10, 20, "Implemented support for FORMAT and INFO fields of type 'G'");
+		changeLog(2026, 12, 9, "Phased genotypes: other ALT alleles are set to the reference allele, e.g. '1|2' is split into '1|0' and '0|1' (before: '1|.' and '.|1').");
     }
 
 	///Return ID from FORMAT/INFO line
@@ -303,6 +304,12 @@ public:
 										new_samples_per_allele[a][i] = "1|1";
 									}
 									else new_samples_per_allele[a][i] = "1/1";
+								}
+
+								//phased genotype without missing alleles: other ALT alleles are set to the reference allele (as 'bcftools norm'), otherwise the phase is not usable (e.g. '1|.')
+								if (phased && !sample_values[j].contains('.'))
+								{
+									new_samples_per_allele[a][i].replace('.', '0');
 								}
 							}
 						}
