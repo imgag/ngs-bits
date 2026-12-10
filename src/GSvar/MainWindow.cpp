@@ -1782,22 +1782,28 @@ void MainWindow::aiDivaScore()
 		PhenotypeList phenotypes = getPhenotypeList(title);
 		if (phenotypes.isEmpty()) return;
 
-		QString processed_sample_id = NGSD().processedSampleId(variants_.getSampleHeader().value(0).name);
-
 		//show progress dialog
-		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking", 0, 1, false);
+		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking, it may take several minutes, please wait", 0, 1, false);
 
 		//call GSverServer end-point
 		HttpHeaders add_headers;
 		add_headers.insert("Accept", "text/plain");
 		add_headers.insert("Content-type", "application/x-www-form-urlencoded");
-		QByteArray data = "ps_id="+processed_sample_id.toUtf8()+"&hpo_list="+phenotypes.toString(",", PhenotypeList::ACCESSION).toUtf8();
+		QByteArray data = "ps_name="+variants_.getSampleHeader().value(0).name.toUtf8()+"&hpo_list="+phenotypes.toString(",", PhenotypeList::ACCESSION).toUtf8();
 		ServerReply response = HttpRequestHandler().post(ClientHelper::serverApiUrl() + "aidiva_score?token=" + LoginManager::userToken(), data, add_headers);
+		dlg->setValue(100);
 
 		//reloading the currently opened proccessed sample after the successful file overwrite
 		if (response.status_code==201)
 		{
-			loadFile(filename_);
+			QString aidiva_results = Helper::tempFileName(".gsvar");
+			QSharedPointer<QFile> out_file = Helper::openFileForWriting(aidiva_results, false, false);
+			out_file->write(response.body);
+
+			loadFile(aidiva_results);
+
+			// remove the temporary file after loading it
+			QFile::remove(aidiva_results);
 		}
 		else THROW(Exception, "aiDIVA annotation failed. The server returned incorrect status code: " + QString::number(response.status_code));
 
