@@ -820,6 +820,7 @@ HttpResponse ServerController::getAnalysisJobGSvarFile(const HttpRequest& reques
         NGSD db;
         int job_id = request.getUrlParams()["job_id"].toInt();
         AnalysisJob job = db.analysisInfo(job_id, true);
+        if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
         ps_name = db.processedSampleName(db.processedSampleId(job.samples[0].name));
         found_file_path = db.analysisJobGSvarFile(job_id);
 	}
@@ -905,6 +906,7 @@ HttpResponse ServerController::getAnalysisJobLog(const HttpRequest& request)
         NGSD db;
         int job_id = request.getUrlParams()["job_id"].toInt();
         AnalysisJob job = db.analysisInfo(job_id, true);
+        if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
         QString id = db.processedSampleName(db.processedSampleId(job.samples[0].name));
         QString log = db.analysisJobLatestLogInfo(job_id).file_name_with_path;
 

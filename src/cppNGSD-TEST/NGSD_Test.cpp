@@ -1045,6 +1045,16 @@ private:
 		gsvar = db.analysisJobGSvarFile(5);
 		IS_TRUE(gsvar.endsWith("test/KontrollDNACoriell/Multi_NA12123_04_NA12345_01/multi.GSvar"));
 
+		// A request can encounter a job after its sample rows have been removed.
+		db.getQuery().exec("DELETE FROM analysis_job_sample WHERE analysis_job_id=1");
+		IS_TRUE(db.analysisInfo(1).samples.isEmpty());
+		IS_THROWN(DatabaseException, db.analysisJobFolder(1));
+		IS_THROWN(DatabaseException, db.analysisJobGSvarFile(1));
+		IS_THROWN(DatabaseException, db.analysisJobLatestLogInfo(1));
+		IS_TRUE(db.deleteAnalysis(1));
+		IS_THROWN(DatabaseException, db.analysisJobFolder(1));
+		IS_THROWN(DatabaseException, db.analysisJobGSvarFile(1));
+
 		//updateQC
 		db.updateQC(TESTDATA("data_in/qcml.obo"), false);
 		I_EQUAL(db.getValue("SELECT count(*) FROM qc_terms").toInt(), 43);

@@ -73,9 +73,7 @@ void QueuingEngineController::run()
 			{
 				QTextStream(stdout) <<  "Removing job " << job_id << " because it is older than 60 days" << Qt::endl;
 			}
-			db.getQuery().exec("DELETE FROM `analysis_job_history` WHERE analysis_job_id=" + job_id);
-			db.getQuery().exec("DELETE FROM `analysis_job_sample` WHERE analysis_job_id=" + job_id);
-			db.getQuery().exec("DELETE FROM `analysis_job` WHERE id=" + job_id);
+			db.deleteAnalysis(job_id.toInt());
 		}
 
 		if (debug_) QTextStream(stdout) << engine << " update done" << Qt::endl;
