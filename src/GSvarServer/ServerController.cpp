@@ -411,6 +411,9 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 			case PathType::MANTA_EVIDENCE:
 				file_list = file_locator->getMantaEvidenceFiles(return_if_missing);
 				break;
+			case PathType::MRJD_EVIDENCE:
+				file_list = file_locator->getMRJDEvidenceFiles(return_if_missing);
+				break;
 			case PathType::CIRCOS_PLOT:
 				file_list = file_locator->getCircosPlotFiles(return_if_missing);
 				break;
@@ -486,7 +489,22 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 				file_list << file_locator->getMethylationCohortImage(locus);
 				break;
 			case PathType::PARAPHASE_EVIDENCE:
-				file_list = file_locator->getParaphaseEvidenceFiles(return_if_missing);
+				file_list << file_locator->getParaphaseEvidenceFiles(return_if_missing);
+				break;
+			case PathType::METHYLATION_TRACK:
+				file_list << file_locator->getMethylationTrackFile();
+				break;
+			case PathType::METHYLATION_TRACK_HP1:
+				file_list << file_locator->getMethylationTrackFileHP1();
+				break;
+			case PathType::METHYLATION_TRACK_HP2:
+				file_list << file_locator->getMethylationTrackFileHP2();
+				break;
+			case PathType::PHASING_TRACK:
+				file_list << file_locator->getPhasingTrackFile();
+				break;
+			case PathType::EPIGEN:
+				file_list << file_locator->getEpigenFile();
 				break;
 			case PathType::GSVAR:
 				file_list << FileLocation(url_entity.file_id, PathType::GSVAR, found_file, true);

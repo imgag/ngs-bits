@@ -298,6 +298,7 @@ MainWindow::MainWindow(QWidget *parent)
 	{
 		ui_.vars_export_btn->menu()->addAction("Export VCF for HerediCare", this, SLOT(exportHerediCareVCF()));
 	}
+	ui_.vars_export_btn->menu()->addAction("Export methylation for EpigenCentral", this, SLOT(exportEpigen()));
 
 	ui_.report_btn->setMenu(new QMenu());
 	ui_.report_btn->menu()->addAction(QIcon(":/Icons/Report_add_causal.png"), "Add/edit other causal variant", this, SLOT(editOtherCausalVariant()));
@@ -343,10 +344,10 @@ MainWindow::MainWindow(QWidget *parent)
 
 	//toolbar: add IGV history icon
 	igv_history_label_->setScaledContents(true);
-    igv_history_label_->setMaximumSize(16,16);
-    igv_history_label_->setPixmap(QPixmap(":/Icons/IGV.png"));
-    igv_history_label_->setToolTip("Show the history of IGV commands");
-    ui_.statusBar->addPermanentWidget(igv_history_label_);
+	igv_history_label_->setMaximumSize(16,16);
+	igv_history_label_->setPixmap(QPixmap(":/Icons/IGV.png"));
+	igv_history_label_->setToolTip("Show the history of IGV commands");
+	ui_.statusBar->addPermanentWidget(igv_history_label_);
         connect(igv_history_label_, SIGNAL(clicked(QPoint)), this, SLOT(displayIgvHistoryTable()));
 
 	//toolbar: add background job
@@ -555,6 +556,23 @@ void MainWindow::userSpecificDebugFunction()
 		}
 		else if (user=="ahschul1")
 		{
+			//methylation track
+			FileLocation methylation_track = GlobalServiceProvider::fileLocationProvider().getMethylationTrackFile();
+			qDebug() << methylation_track.filename << methylation_track.exists;
+			methylation_track = GlobalServiceProvider::fileLocationProvider().getMethylationTrackFileHP1();
+			qDebug() << methylation_track.filename << methylation_track.exists;
+			methylation_track = GlobalServiceProvider::fileLocationProvider().getMethylationTrackFileHP2();
+			qDebug() << methylation_track.filename << methylation_track.exists;
+			//phasing track
+			FileLocation phasing_track = GlobalServiceProvider::fileLocationProvider().getPhasingTrackFile();
+			qDebug() << phasing_track.filename << phasing_track.exists;
+			//epigen track
+			FileLocation epigen_file= GlobalServiceProvider::fileLocationProvider().getEpigenFile();
+			qDebug() << epigen_file.filename << epigen_file.exists;
+			//MRJD File
+			FileLocation mrjd_file = GlobalServiceProvider::fileLocationProvider().getMRJDEvidenceFiles(true).at(0);
+			qDebug() << mrjd_file.filename << mrjd_file.exists;
+
 		}
 		else if (user=="ahott1a1")
 		{
@@ -5470,6 +5488,44 @@ void MainWindow::exportGSvar()
 		QApplication::restoreOverrideCursor();
 
 		QMessageBox::warning(this, "GSvar export error", e.message());
+	}
+}
+
+void MainWindow::exportEpigen()
+{
+	try
+	{
+		QApplication::setOverrideCursor(Qt::BusyCursor);
+
+		FileLocation file = GlobalServiceProvider::fileLocationProvider().getEpigenFile();
+
+		if (!file.exists) THROW(ArgumentException, "Epigen file does not exist!");
+
+		//Load TSV file
+		VersatileFile epigen_tsv(file.filename);
+		epigen_tsv.open();
+
+		QString file_name = QFileInfo(filename_).baseName() + "_Epigen_export_" + QDate::currentDate().toString("yyyyMMdd") + "_" + Helper::userName() + ".tsv";
+
+		file_name = QFileDialog::getSaveFileName(this, "Export TSV", file_name, "TSV (*.tsv);;All files (*.*)");
+		if (file_name!="")
+		{
+			QSharedPointer<QFile> out = Helper::openFileForWriting(file_name, false, false);
+			out->write(epigen_tsv.readAll());
+			out->close();
+			QApplication::restoreOverrideCursor();
+			QMessageBox::information(this, "TSV export", "Exported Epigen TSV to " + file_name + ".");
+		}
+		else
+		{
+			QApplication::restoreOverrideCursor();
+		}
+	}
+	catch(Exception& e)
+	{
+		QApplication::restoreOverrideCursor();
+
+		QMessageBox::warning(this, "Epigen export error", e.message());
 	}
 }
 

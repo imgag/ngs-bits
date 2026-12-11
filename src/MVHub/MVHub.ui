@@ -279,7 +279,7 @@
        </widget>
       </item>
       <item>
-       <widget class="QLineEdit" name="f_cmid">
+       <widget class="SearchLineEdit" name="f_cmid">
         <property name="maximumSize">
          <size>
           <width>60</width>
@@ -302,7 +302,7 @@
        </widget>
       </item>
       <item>
-       <widget class="QLineEdit" name="f_text">
+       <widget class="SearchLineEdit" name="f_text">
         <property name="minimumSize">
          <size>
           <width>0</width>
@@ -532,6 +532,13 @@
   </action>
  </widget>
  <layoutdefault spacing="6" margin="11"/>
+ <customwidgets>
+  <customwidget>
+   <class>SearchLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>SearchLineEdit.h</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources.qrc"/>
  </resources>

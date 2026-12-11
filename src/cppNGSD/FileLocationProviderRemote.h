@@ -27,12 +27,18 @@ public:
 	FileLocation getMethylationFile() const override;
 	FileLocation getMethylationImage(QString locus) const override;
 	FileLocation getMethylationCohortImage(QString locus) const override;
+	FileLocation getMethylationTrackFile() const override;
+	FileLocation getMethylationTrackFileHP1() const override;
+	FileLocation getMethylationTrackFileHP2() const override;
+	FileLocation getPhasingTrackFile() const override;
+	FileLocation getEpigenFile() const override;
 
 	FileLocationList getBamFiles(bool return_if_missing) const override;
 	FileLocationList getViralBamFiles(bool return_if_missing) const override;
 	FileLocationList getCnvCoverageFiles(bool return_if_missing) const override;
 	FileLocationList getBafFiles(bool return_if_missing) const override;
 	FileLocationList getMantaEvidenceFiles(bool return_if_missing) const override;
+	FileLocationList getMRJDEvidenceFiles(bool return_if_missing) const override;
 
 	FileLocationList getCircosPlotFiles(bool return_if_missing) const override;
 	FileLocationList getVcfFiles(bool return_if_missing) const override;

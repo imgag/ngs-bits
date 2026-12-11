@@ -26,6 +26,11 @@ public:
 	FileLocation getMethylationFile() const override;
 	FileLocation getMethylationImage(QString locus) const override;
 	FileLocation getMethylationCohortImage(QString locus) const override;
+	FileLocation getMethylationTrackFile() const override;
+	FileLocation getMethylationTrackFileHP1() const override;
+	FileLocation getMethylationTrackFileHP2() const override;
+	FileLocation getPhasingTrackFile() const override;
+	FileLocation getEpigenFile() const override;
 
 	FileLocationList getVcfFiles(bool return_if_missing) const override;
 	FileLocationList getBamFiles(bool return_if_missing) const override;
@@ -33,6 +38,7 @@ public:
 	FileLocationList getCnvCoverageFiles(bool return_if_missing) const override;
 	FileLocationList getBafFiles(bool return_if_missing) const override;
 	FileLocationList getMantaEvidenceFiles(bool return_if_missing) const override;
+	FileLocationList getMRJDEvidenceFiles(bool return_if_missing) const override;
 	FileLocationList getCircosPlotFiles(bool return_if_missing) const override;
 	FileLocationList getRepeatExpansionFiles(bool return_if_missing) const override;
 	FileLocationList getPrsFiles(bool return_if_missing) const override;
@@ -43,6 +49,7 @@ public:
 	FileLocationList getExonExpressionFiles(bool return_if_missing) const override;
 	FileLocationList getSomaticLowCoverageFiles(bool return_if_missing) const override;
 	FileLocationList getParaphaseEvidenceFiles(bool return_if_missing) const override;
+
 
 
 	FileLocation getSomaticCnvCoverageFile() const override;
