@@ -11,6 +11,7 @@ SOURCES += main.cpp \
     MVHub.cpp
 
 HEADERS += MVHub.h \
+    SearchLineEdit.h \
     ExportHistoryDialog.h
 
 FORMS    += MVHub.ui \
