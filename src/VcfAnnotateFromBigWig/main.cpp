@@ -26,7 +26,7 @@ public:
 
 		addInfile("in", "Input VCF file. If unset, reads from STDIN.", false, true);
 		addOutfile("out", "Output VCF or VCF or VCF.GZ file. If unset, writes to STDOUT.", true, true);
-		addInfile("bw", "BigWig file containen the data to be used in the annotation.", false, true);
+		addInfile("bw", "BigWig file containing the data to be used in the annotation.", false, true);
 		addString("name", "Name of the new INFO column.", false);
 		QStringList modi;
 		modi << "max" << "min" << "avg" << "none";
@@ -37,6 +37,7 @@ public:
 		addInt("prefetch", "Maximum number of blocks that may be pre-fetched into memory.", true, 64);
 		addInt("debug", "Enables debug output at the given interval in milliseconds (disabled by default, cannot be combined with writing to STDOUT).", true, -1);
 
+		changeLog(2026, 12, 14, "Speed improvements.");
 		changeLog(2022, 01, 14, "Initial implementation.");
 	}
 
@@ -83,174 +84,84 @@ public:
 		}
 		QSharedPointer<QFile> in_p = Helper::openFileForReading(in, true);
 
-		// create job pool
-		QList<AnalysisJob> job_pool;
-		while(job_pool.count() < prefetch)
-		{
-			job_pool << AnalysisJob();
-		}
-
-		// create thread pool
+		AnalysisQueue queue;
 		QThreadPool analysis_pool;
-		analysis_pool.setMaxThreadCount(threads + 1); // +1 for output writer
+		analysis_pool.setMaxThreadCount(threads + 1);
 
-		// start writer thread
-		OutputWorker* output_worker = new OutputWorker(job_pool, out);
-		analysis_pool.start(output_worker);
-
-		//QByteArrayList data;
-		int current_chunk = 0;
-
-		//debug
-        QElapsedTimer timer;
+		QElapsedTimer timer;
 		QTextStream outstream(stdout);
-		if (debug>0) timer.start();
+		if (debug > 0) timer.start();
+		const unsigned long wait_timeout = debug > 0 ? static_cast<unsigned long>(debug) : ULONG_MAX;
+		// debug output, called with the queue mutex held
+		auto report_progress = [&]()
+		{
+			if (debug > 0 && timer.elapsed() >= debug)
+			{
+				outstream << Helper::dateTime() << " debug - queued: " << queue.pending.size() << " completed: " << queue.completed.size() << " chunks in progress: " << queue.chunks_in_progress << Qt::endl;
+				timer.restart();
+			}
+		};
 
 		try
 		{
-			// parse VCF file:
-			while(!in_p->atEnd())
+			analysis_pool.start(new OutputWorker(queue, out));
+			for (int i = 0; i < threads; ++i)
 			{
-				int to_be_processed = 0;
-				int to_be_written = 0;
-				int vcf_line_idx = 0;
-				int done = 0;
-				for (int j=0; j<job_pool.count(); ++j)
-				{
-					AnalysisJob& job = job_pool[j];
-					switch(job.status)
-					{
-						case DONE:
-							++done;
-
-							// create new job with the next chunk of lines
-							job.clear();
-							job.chunk_id = current_chunk;
-							job.status = TO_BE_PROCESSED;
-							while(vcf_line_idx < block_size && !in_p->atEnd())
-							{
-								job.current_chunk.append(QByteArray(in_p->readLine()));
-								vcf_line_idx++;
-							}
-							vcf_line_idx = 0;
-							analysis_pool.start(new ChunkProcessor(job, name.toUtf8(), bw_path.toUtf8(), mode));
-							++current_chunk;
-							break;
-
-						case TO_BE_WRITTEN:
-							++to_be_written;
-							//sleep
-							QThread::msleep(100);
-							break;
-
-						case TO_BE_PROCESSED:
-							++to_be_processed;
-							//sleep
-							QThread::msleep(100);
-							break;
-
-						case ERROR:
-							if (job.error_message.startsWith("FileParseException\t"))
-							{
-								THROW(FileParseException, job.error_message.split("\t").at(1));
-							}
-							else if (job.error_message.startsWith("FileAccessException\t"))
-							{
-								THROW(FileAccessException, job.error_message.split("\t").at(1));
-							}
-							else
-							{
-								THROW(Exception, job.error_message);
-							}
-							break;
-						default:
-							break;
-					}
-					//break if file is read
-					if(in_p->atEnd()) break;
-				}
-
-				//debug output
-				if (debug>0 && timer.elapsed()>debug)
-				{
-                    outstream << Helper::dateTime() << " debug - to_be_processed: " << to_be_processed << " to_be_written: " << to_be_written << " done: " << done << Qt::endl;
-					timer.restart();
-				}
+				analysis_pool.start(new ChunkProcessor(queue, name.toUtf8(), bw_path.toUtf8(), mode));
 			}
 
-			// close file
+			int current_chunk = 0;
+			// feeding the input in chunks
+			while (!in_p->atEnd())
+			{
+				{
+					QMutexLocker locker(&queue.mutex);
+					while (queue.chunks_in_progress >= prefetch && queue.error.isEmpty())
+					{
+						queue.changed.wait(&queue.mutex, wait_timeout);
+						report_progress();
+					}
+					if (!queue.error.isEmpty()) THROW(Exception, queue.error);
+					++queue.chunks_in_progress;
+				}
+
+				AnalysisJob job;
+				job.chunk_id = current_chunk++;
+				for (int i = 0; i < block_size && !in_p->atEnd(); ++i)
+				{
+					job.current_chunk.append(in_p->readLine());
+				}
+				if (in_p->error() != QFileDevice::NoError) THROW(FileAccessException, "Could not read input: " + in_p->errorString());
+
+				QMutexLocker locker(&queue.mutex);
+				if (!queue.error.isEmpty()) THROW(Exception, queue.error);
+				queue.pending.enqueue(std::move(job));
+				queue.changed.wakeAll();
+				report_progress();
+			}
 			in_p->close();
 
-			//wait for all jobs to finish
-            if (debug>0) outstream << Helper::dateTime() << " input data read completely - waiting for analysis to finish" << Qt::endl;
-			int done = 0;
-			int to_be_written, to_be_processed;
-			while(done < job_pool.count())
+			// wait for all workers to finish (or to fail)
 			{
-				done = 0;
-				to_be_written = 0;
-				to_be_processed = 0;
-				for (int j=0; j<job_pool.count(); ++j)
+				QMutexLocker locker(&queue.mutex);
+				queue.input_done = true;
+				queue.changed.wakeAll();
+				while (queue.chunks_in_progress > 0 && queue.error.isEmpty())
 				{
-					AnalysisJob& job = job_pool[j];
-					switch(job.status)
-					{
-						case DONE:
-							++done;
-							break;
-
-						case TO_BE_WRITTEN:
-							to_be_written++;
-							//sleep
-							QThread::msleep(100);
-							break;
-
-						case TO_BE_PROCESSED:
-							++to_be_processed;
-							//sleep
-							QThread::msleep(100);
-							break;
-
-
-						case ERROR:
-							if (job.error_message.startsWith("FileParseException\t"))
-							{
-								THROW(FileParseException, job.error_message.split("\t").at(1));
-							}
-							else if (job.error_message.startsWith("FileAccessException\t"))
-							{
-								THROW(FileAccessException, job.error_message.split("\t").at(1));
-							}
-							else
-							{
-								THROW(Exception, job.error_message);
-							}
-							break;
-
-						default:
-							break;
-					}
+					queue.changed.wait(&queue.mutex, wait_timeout);
+					report_progress();
 				}
-
-				//sleep
-				QThread::msleep(500);
-
-				//debug output
-				if (debug>0 && timer.elapsed()>debug)
-				{
-                    outstream << Helper::dateTime() << " debug - to_be_analyzed: " << to_be_processed << " to_be_written: " << to_be_written << " done: " << done << Qt::endl;
-					timer.restart();
-				}
+				if (!queue.error.isEmpty()) THROW(Exception, queue.error);
 			}
-
-			output_worker->terminate();
-            if (debug>0) outstream << Helper::dateTime() << " analysis finished" << Qt::endl;
-
+			analysis_pool.waitForDone();
+			// a worker can report an initialization error even if the input was empty
+			if (!queue.error.isEmpty()) THROW(Exception, queue.error);
+			if (debug > 0) outstream << Helper::dateTime() << " analysis finished" << Qt::endl;
 		}
-		catch(...)
+		catch (...)
 		{
-			//terminate output worker if an exeption is thrown
-			output_worker->terminate();
+			queue.fail("VCF annotation stopped");
+			analysis_pool.waitForDone();
 			throw;
 		}
 	}

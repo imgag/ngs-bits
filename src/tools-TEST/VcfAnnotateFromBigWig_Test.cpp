@@ -1,10 +1,33 @@
 #include "TestFramework.h"
 #include "TestFrameworkNGS.h"
-#include <iostream>
+#include "Helper.h"
 
 TEST_CLASS(VcfAnnotateFromBigWig_Test)
 {
 private:
+	TEST_METHOD(worker_failures)
+	{
+		const QString input = Helper::tempFileName(".vcf");
+		Helper::storeTextFile(input, {"chr1\tinvalid\t.\tA\tG\t.\t.\t."});
+
+		EXECUTE_FAIL("VcfAnnotateFromBigWig", "-mode max -threads 3 -prefetch 3 -block_size 1 -name PHYLOP -in " + input + " -bw " + TESTDATA("data_in/VcfAnnotateFromBigWig_phyloP_chr1_part.bw"));
+		IS_TRUE(Helper::openFileForReading(lastLogFile())->readAll().contains("Could not convert VCF variant position 'invalid'"));
+
+		EXECUTE_FAIL("VcfAnnotateFromBigWig", "-mode max -threads 3 -prefetch 3 -block_size 1 -name PHYLOP -in " + input + " -bw " + TESTDATA("data_in/VcfAnnotateFromBigWig_in.vcf"));
+		IS_TRUE(Helper::openFileForReading(lastLogFile())->readAll().contains("Magic number of file doesn't belong to BigWig"));
+
+		IS_TRUE(QFile::remove(input));
+	}
+
+	TEST_METHOD(small_bounded_queue)
+	{
+		const QStringList modes = {"max", "min", "avg", "none"};
+		for (int i = 0; i < modes.size(); ++i)
+		{
+			EXECUTE("VcfAnnotateFromBigWig", "-mode " + modes[i] + " -threads 3 -prefetch 3 -block_size 1 -in " + TESTDATA("data_in/VcfAnnotateFromBigWig_in2.vcf") + " -out out/VcfAnnotateFromBigWig_bounded.vcf -name PHYLOP -bw " + TESTDATA("data_in/VcfAnnotateFromBigWig_phyloP_chr1_part.bw"));
+			COMPARE_FILES("out/VcfAnnotateFromBigWig_bounded.vcf", TESTDATA("data_out/VcfAnnotateFromBigWig_out" + QByteArray::number(i + 2) + ".vcf"));
+		}
+	}
 
 	TEST_METHOD(test01)
 	{
