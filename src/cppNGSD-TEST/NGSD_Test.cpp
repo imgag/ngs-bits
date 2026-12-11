@@ -86,7 +86,7 @@ void checkXmlParts(QString filename)
 		if (!result) TEST_FAILED("Could not decode base64 string of element '"+tag+"'");
 
 		// Check XML well-formedness of the HTML document
-		QString tmp_file = QDir::tempPath() +"\\cppNGSD_germline_report_"+tag+".html";
+		QString tmp_file = QDir::tempPath() + QDir::separator() + "cppNGSD_germline_report_"+tag+".html";
 		Helper::storeTextFile(tmp_file , QStringList() << result.decoded);
 		QString xml_error = XmlHelper::isValidXml(tmp_file);
 		if (!xml_error.isEmpty())  TEST_FAILED("Invalid XML in '"+tmp_file.toUtf8()+"': " + xml_error.toUtf8());
