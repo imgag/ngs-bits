@@ -521,13 +521,10 @@ void GermlineReportGenerator::writeHTML(QString filename)
 		stream << "<br /><b>" << trans("Klasse 2: Sehr wahrscheinlich benigne Ver&auml;nderungen") << ":</b> " << trans("Aufgrund der H&auml;ufigkeit in der Allgemeinbev&ouml;lkerung oder der Lokalisation bzw. aufgrund von Angaben in der Literatur sehr wahrscheinlich benigne. Werden nicht mitgeteilt, k&ouml;nnen aber erfragt werden.") << Qt::endl;
 		stream << "<br /><b>" << trans("Klasse 1: Benigne Ver&auml;nderungen") << ":</b> " << trans("Werden nicht mitgeteilt, k&ouml;nnen aber erfragt werden.") << Qt::endl;
 	}
-	stream << "<!-- SECTION: MAIN END -->" << Qt::endl;
 
 	///low-coverage analysis
 	if (data_.report_settings.show_coverage_details)
 	{
-		stream << "<!-- SECTION: GAPS -->" << Qt::endl;
-
 		//get target region coverages (from NGSD or calculate)
 		double target_region_read_depth = -1.0;
 		if (data_.report_settings.recalculate_avg_depth)
@@ -623,12 +620,16 @@ void GermlineReportGenerator::writeHTML(QString filename)
 			{
 				stream << "<br />" << trans("Gene f&uuml;r die keine genomische Region bestimmt werden konnte") << ": " << genes_without_roi.join(", ") << Qt::endl;
 			}
-			writeCoverageDetails(stream, exon_roi);
+			writeCoverageDetails(stream, exon_roi, true);
 		}
 		stream << "</p>" << Qt::endl;
 
 		writeRNACoverageReport(stream);
 		stream << "<!-- SECTION: GAPS END -->" << Qt::endl;
+	}
+	else
+	{
+		stream << "<!-- SECTION: MAIN END -->" << Qt::endl;
 	}
 
 	//OMIM table
@@ -787,6 +788,7 @@ void GermlineReportGenerator::writeHTML(QString filename)
 
 	//close stream
 	writeHtmlFooter(stream);
+	stream.flush();
 	outfile->close();
 
 	//validate written file
@@ -2019,7 +2021,7 @@ QByteArray GermlineReportGenerator::formatFloat(double number, int decimals)
 	return output;
 }
 
-GapDetails GermlineReportGenerator::writeCoverageDetails(QTextStream& stream, const TargetRegionInfo& roi)
+GapDetails GermlineReportGenerator::writeCoverageDetails(QTextStream& stream, const TargetRegionInfo& roi, bool add_sections)
 {
 	//get low-coverage regions (precalculated or calculate on the fly)
 	BedFile low_cov;
@@ -2079,6 +2081,12 @@ GapDetails GermlineReportGenerator::writeCoverageDetails(QTextStream& stream, co
 	}
 	stream << "<br />" << trans("Komplett abgedeckte Gene") << ": " << complete_genes.join(", ") << Qt::endl;
 	stream << "<br />" << trans("Unvollst&auml;ndig abgedeckte Gene (fehlende Basen in bp)") << ": " << incomplete_genes.join(", ") << Qt::endl;
+
+	if (add_sections)
+	{
+		stream << "<!-- SECTION: MAIN END -->" << Qt::endl;
+		stream << "<!-- SECTION: GAPS -->" << Qt::endl;
+	}
 
 	//table gaps by gene
 	stream << "<p>" << trans("Details Regionen mit Tiefe &lt;") << data_.report_settings.min_depth << ":" << Qt::endl;
@@ -2966,7 +2974,13 @@ QHash<QByteArray, QByteArray> GermlineReportGenerator::htmlSections(QByteArrayLi
 		int end = indices.value(tag+" END", -1);
 		if (start!=-1 && end!=-1)
 		{
-			output[tag] = header + html_full.mid(start+1, end-start-1).join('\n') + footer;
+			//suffix/prefix to fix opening/closing tags when splitting the report
+			QByteArray prefix;
+			if (tag=="GAPS") prefix = "<p>";
+			QByteArray suffix;
+			if (tag=="MAIN" && indices.contains("GAPS")) suffix = "</p>";
+
+			output[tag] = header + prefix + html_full.mid(start+1, end-start-1).join('\n') + suffix + footer;
 		}
 	}
 

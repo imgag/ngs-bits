@@ -12,8 +12,7 @@
 #include "FileLocationProviderLocal.h"
 #include "OntologyTermCollection.h"
 #include "RepeatLocusList.h"
-#include <QThread>
-
+#include "XmlHelper.h"
 
 //export transcript definition from NGSD - used to create test data for VariantHgvsAnnotator_Test
 void export_transcripts_from_ngsd()
@@ -58,6 +57,39 @@ void export_transcripts_from_ngsd()
 				stream << "\t\tt.setRegions(regions, " << start << ", " << end << ");\n";
 			}
 		}
+	}
+}
+
+
+//auxilary function to check that HTML parts in XML report are well-formed
+void checkXmlParts(QString filename)
+{
+	QList<QString> parts = {"ReportDocumentPartMain", "ReportDocumentPartGaps", "ReportDocumentPartGenes", "ReportDocumentPartPRS"};
+
+	QFile xml_file(filename);
+	xml_file.open(QIODevice::ReadOnly);
+
+	QXmlStreamReader xml(&xml_file);
+	while (!xml.atEnd())
+	{
+		xml.readNext();
+		if (!xml.isStartElement()) continue;
+		QByteArray tag = xml.name().toUtf8();
+		if (!parts.contains(tag)) continue;
+
+		//extract Base64-encoded content
+		QString encoded = xml.readElementText();
+		encoded.remove(QRegularExpression("\\s+"));
+
+		//decode Base64
+		QByteArray::FromBase64Result result = QByteArray::fromBase64Encoding(encoded.toUtf8(), QByteArray::AbortOnBase64DecodingErrors);
+		if (!result) TEST_FAILED("Could not decode base64 string of element '"+tag+"'");
+
+		// Check XML well-formedness of the HTML document
+		QString tmp_file = QDir::tempPath() +"\\cppNGSD_germline_report_"+tag+".html";
+		Helper::storeTextFile(tmp_file , QStringList() << result.decoded);
+		QString xml_error = XmlHelper::isValidXml(tmp_file);
+		if (!xml_error.isEmpty())  TEST_FAILED("Invalid XML in '"+tmp_file.toUtf8()+"': " + xml_error.toUtf8());
 	}
 }
 
@@ -2104,6 +2136,9 @@ private:
 			COMPARE_FILES("out/germline_report1.html", TESTDATA("data_out/germline_report1.html"));
 			generator.writeXML("out/germline_report1.xml", "out/germline_report1.html");
 			COMPARE_FILES("out/germline_report1.xml", TESTDATA("data_out/germline_report1.xml"));
+
+			//check if base64-encoded HTML parts are well-formed
+			checkXmlParts("out/germline_report1.xml");
 		}
 
 		//############################### TEST 2 - with variants, with target region, all optional parts enabled ###############################
@@ -2245,6 +2280,9 @@ private:
 			COMPARE_FILES("out/germline_report2.html", TESTDATA("data_out/germline_report2.html"));
 			generator.writeXML("out/germline_report2.xml", "out/germline_report2.html");
 			COMPARE_FILES("out/germline_report2.xml", TESTDATA("data_out/germline_report2.xml"));
+
+			//check if base64-encoded HTML parts are well-formed
+			checkXmlParts("out/germline_report2.xml");
 		}
 
 		//############################### TEST 3 - english ###############################
@@ -2256,6 +2294,7 @@ private:
 
 			generator.writeHTML("out/germline_report3.html");
 			COMPARE_FILES("out/germline_report3.html", TESTDATA("data_out/germline_report3.html"));
+			generator.writeXML("out/germline_report3.xml", "out/germline_report3.html");
 		}
 
 		//############################### TEST 4 - report type 'all' ###############################
@@ -2270,6 +2309,9 @@ private:
 			COMPARE_FILES("out/germline_report4.html", TESTDATA("data_out/germline_report4.html"));
 			generator.writeXML("out/germline_report4.xml", "out/germline_report4.html");
 			COMPARE_FILES("out/germline_report4.xml", TESTDATA("data_out/germline_report4.xml"));
+
+			//check if base64-encoded HTML parts are well-formed
+			checkXmlParts("out/germline_report4.xml");
 		}
 
 		//############################### TEST 5 - evaluation sheet ###############################
