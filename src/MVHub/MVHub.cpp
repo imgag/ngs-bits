@@ -77,6 +77,31 @@ void MVHub::delayedInitialization()
 	ui_.table->setColumnWidth(colOf("export status"), 250);
 }
 
+QSet<QString> MVHub::getCaseManagementIdsFinished()
+{
+	QSet<QString> output;
+	int c_cm = colOf("CM ID");
+	int c_status = colOf("CM Status");
+	int c_export_status = colOf("export status");
+	int c_export_confirmation = colOf("export confirmation");
+
+	for (int r=0; r<ui_.table->rowCount(); ++r)
+	{
+		QString status = getString(r, c_status);
+		if (status!="Aktiv" && status!="Abgebrochen" && status!="Follow-Up") continue;
+
+		QString exports = getString(r, c_export_status);
+		if (exports.isEmpty()) continue;
+
+		QString confirmations = getString(r, c_export_confirmation);
+		if (exports.contains("GRZ") && !confirmations.contains("GRZ")) continue;
+		if (exports.contains("KDK") && !confirmations.contains("KDK")) continue;
+
+		output.insert(getString(r, c_cm));
+	}
+	return output;
+}
+
 void MVHub::tableContextMenu(QPoint pos)
 {
 	QList<int> rows = GUIHelper::selectedTableRows(ui_.table);
