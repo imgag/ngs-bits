@@ -251,6 +251,10 @@ class CPPNGSSHARED_EXPORT BamAlignment
 		void addTag(const QByteArray& tag, char type, const QByteArray& data);
 		//Returns a integer tag. If the tag is not present, 0 is returned.
 		int tagi(const QByteArray& tag) const;
+		//Sets an integer tag. If the tag is already present, its value is replaced.
+		void setTagInt(const QByteArray& tag, int value);
+		//Removes a tag. Nothing happens if the tag is not present.
+		void removeTag(const QByteArray& tag);
 
 		//5mC calls as (zero-based BAM sequence position, ML probability 0-255).
 		//Unreported sites and calls without probabilities are omitted.
@@ -388,7 +392,8 @@ class CPPNGSSHARED_EXPORT BamReader
 		BamReader(const QString& bam_file);
         //CRAM Constructor with explicit reference genome
 		//reference genome is mandatory for CRAM support
-        BamReader(const QString& bam_file, QString ref_genome);
+		//'threads' is the number of additional threads used for decompression
+        BamReader(const QString& bam_file, QString ref_genome, int threads=1);
 		//Destructor
 		~BamReader();
 
@@ -479,7 +484,7 @@ class CPPNGSSHARED_EXPORT BamReader
 		//Releases resources held by the iterator (index is not cleared)
 		void clearIterator();
 		void checkChromosomeLengths(const QString& ref_genome);
-        void init(const QString& bam_file, QString ref_genome = QString());
+        void init(const QString& bam_file, QString ref_genome = QString(), int threads = 1);
 
 		//"declared away" methods
 		BamReader(const BamReader&) = delete;
