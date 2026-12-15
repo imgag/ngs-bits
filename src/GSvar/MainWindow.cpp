@@ -140,6 +140,7 @@
 #include "Background/PingWorker.h"
 #include "AboutDialog.h"
 #include "AnalysisTimePlot.h"
+#include "LlmClient.h"
 
 MainWindow::MainWindow(QWidget *parent)
         : QMainWindow(parent)
@@ -546,6 +547,27 @@ void MainWindow::userSpecificDebugFunction()
 {
 	QElapsedTimer timer;
 	timer.start();
+
+	// LLAMA
+	LlmClient::Config llm_config;
+	llm_config.model =  "llama31-8b-tuned";
+	LlmCredentials credentials = LoginManager::getLlmCredentials(llm_config.model);
+	Log::info("LLM host: " + credentials.host);
+	llm_config.base_url="http://"+credentials.host+":"+QString::number(credentials.port)+"/v1";
+	llm_config.api_key=credentials.api_key;
+	LlmClient llm_client = LlmClient(llm_config);
+	LlmClient::Response llm_results = llm_client.query("Write a short definition of a LLM");
+	Log::info(llm_results.text);
+
+	// GPT
+	llm_config.model =  "gpt-6-sol";
+	credentials = LoginManager::getLlmCredentials(llm_config.model);
+	Log::info("LLM host: " + credentials.host);
+	llm_config.base_url="https://"+credentials.host+":"+QString::number(credentials.port)+"/v1";
+	llm_config.api_key=credentials.api_key;
+	llm_client = LlmClient(llm_config);
+	llm_results = llm_client.query("Write a short definition of a LLM");
+	Log::info(llm_results.text);
 
 	try
 	{

@@ -705,6 +705,19 @@ int main(int argc, char **argv)
 						&ServerController::getGenlabCredentials
 					});
 	EndpointManager::appendEndpoint(Endpoint{
+						"llm_credentials",
+						QMap<QString, ParamProps>{
+							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token to identify the session"}},
+							{"llm_name", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Unique model name from the server's _model setting"}},
+							{"secret", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Secret known to a client and to the server"}}
+						},
+						RequestMethod::POST,
+						ContentType::APPLICATION_JSON,
+						AuthType::USER_TOKEN,
+						"Sends credentials for accessing LLMs (within the local network and from third-party providers)",
+						&ServerController::getLlmCredentials
+					});
+	EndpointManager::appendEndpoint(Endpoint{
 						"logout",
 						QMap<QString, ParamProps>{
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
