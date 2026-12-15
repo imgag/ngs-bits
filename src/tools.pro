@@ -20,6 +20,7 @@ TOOLS_NGS = \
 	BamDownsample \ 
 	BamExtract \ 
 	BamFilter \ 
+	BamHaplotag \ 
 	BamInfo \ 
 	BamRemoveVariants \ 
 	BamToFastq \ 

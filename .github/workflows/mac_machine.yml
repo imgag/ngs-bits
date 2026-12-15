@@ -59,7 +59,7 @@ jobs:
     # the compiler with ccache.
     - name: Build project dependencies
       run: |
-        make THREADS=$(sysctl -n hw.ncpu) QMAKE_BIN="qmake6 CONFIG+=ccache" build_3rdparty build_libs_release build_tools_release build_gui_release build_server_release
+        make THREADS="$(sysctl -n hw.ncpu)" QMAKE_BIN="qmake6 CONFIG+=ccache" build_3rdparty build_libs_release build_tools_release build_gui_release build_server_release
         ccache -s
 
     - name: Generate SSL certificate-key pair
@@ -97,4 +97,4 @@ jobs:
       run: make download_test_files
 
     - name: Run tests
-      run: make -k -j$(sysctl -n hw.ncpu) test_lib test_tools
+      run: make -k -j"$(sysctl -n hw.ncpu)" test_lib test_tools

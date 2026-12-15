@@ -90,7 +90,7 @@ private:
 	static void writeHtmlFooter(QTextStream& stream);
 	QString trans(const QString& text);
 	QByteArray formatFloat(double number, int decimals);
-	GapDetails writeCoverageDetails(QTextStream& stream, const TargetRegionInfo& roi);
+	GapDetails writeCoverageDetails(QTextStream& stream, const TargetRegionInfo& roi, bool add_sections=false);
 	void writeClosedGapsReport(QTextStream& stream);
 	void writeRNACoverageReport(QTextStream& stream);
 	static QString formatGenotype(const QString& gender, const QString& genotype, const Variant& variant);

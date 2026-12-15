@@ -2,7 +2,7 @@
 #include "Helper.h"
 
 
-BamWriter::BamWriter(const QString& bam_file, const QString& ref_file)
+BamWriter::BamWriter(const QString& bam_file, const QString& ref_file, int threads)
 	: bam_file_(Helper::canonicalPath(bam_file))
 {
 	if(bam_file_.endsWith(".bam"))
@@ -35,7 +35,7 @@ BamWriter::BamWriter(const QString& bam_file, const QString& ref_file)
 	}
 
 	//apply optimizations
-	hts_set_threads(fp_, 1); //one extra thread for compression
+	hts_set_threads(fp_, threads); //extra threads for compression
 }
 
 BamWriter::~BamWriter()

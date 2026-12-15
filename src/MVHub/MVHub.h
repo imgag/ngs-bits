@@ -82,6 +82,8 @@ private:
 
 	//returns the string contents of a table item
 	QString getString(int r, int c, bool trim=true);
+	//returns CM IDs with eligible status and confirmations for all exports
+	QSet<QString> getCaseManagementIdsFinished();
 
 	//returns a list of causal variants
 	enum VarType

@@ -103,6 +103,7 @@ You can open the a qcML file in Firefox and to show a human-readable version of 
 * [BamDownsample](doc/tools/BamDownsample.md) - Downsamples a BAM file to the given percentage of reads.
 * [BamExtract](doc/tools/BamExtract.md) - Extract reads from BAM/CRAM by read name.
 * [BamFilter](doc/tools/BamFilter.md) - Filters a BAM file by multiple criteria.
+* [BamHaplotag](doc/tools/BamHaplotag.md) - Assigns long reads to haplotypes and phases unphased variants by the assigned reads.
 * [BamInfo](doc/tools/BamInfo.md) - Basic BAM information.
 * [BamToFastq](doc/tools/BamToFastq.md) - Converts a coordinate-sorted BAM file to FASTQ files.
 * [FastaFromBam](doc/tools/FastaFromBam.md) - Download the reference genome FASTA file for a BAM/CRAM file.

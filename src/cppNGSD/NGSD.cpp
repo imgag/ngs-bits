@@ -5328,6 +5328,7 @@ bool NGSD::deleteAnalysis(int job_id)
 QString NGSD::analysisJobFolder(int job_id)
 {
 	AnalysisJob job = analysisInfo(job_id, true);
+	if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
 
 	//project path
 	QString output = processedSamplePath(processedSampleId(job.samples[0].name), PathType::SAMPLE_FOLDER) + QDir::separator() + ".." + QDir::separator();
@@ -5413,6 +5414,7 @@ FileInfo NGSD::analysisJobLatestLogInfo(int job_id)
 QString NGSD::analysisJobGSvarFile(int job_id)
 {
 	AnalysisJob job = analysisInfo(job_id);
+	if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
 
 	//path
 	QString output = analysisJobFolder(job_id);
