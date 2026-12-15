@@ -52,6 +52,20 @@ socket_read_timeout = 10
 socket_write_timeout = 10
 socket_encryption_timeout = 10
 
+###################### LLM credentials ######################
+
+#frontier LLM model like ChatGTP, Claude, etc. for prompts that contain no patient information
+llm_frontier_host = 
+llm_frontier_port = 
+llm_frontier_model = 
+llm_frontier_api_key = 
+
+#local LLM model without internet access for prompts that contain patient information
+llm_local_host = 
+llm_local_port = 
+llm_local_model = 
+llm_local_api_key = 
+
 ###################### settings for testing/debugging purposes ######################
 allow_folder_listing = false
 server_root = ""
