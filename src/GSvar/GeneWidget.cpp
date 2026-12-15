@@ -144,6 +144,26 @@ void GeneWidget::updateGUI()
 			}
 		}
 
+
+		//Episignature
+		if (NGSHelper::episignatureGenes().contains(symbol_))
+		{
+			ui_.episignature->setText("Gene with known episignature!");
+		}
+		else
+		{
+			if (ui_.episignature!=nullptr)
+			{
+				ui_.episignature->deleteLater();
+				ui_.episignature = nullptr;
+			}
+			if (ui_.episignature_label!=nullptr)
+			{
+				ui_.episignature_label->deleteLater();
+				ui_.episignature = nullptr;
+			}
+		}
+
 		//show gnomAD o/e and pLI
 		ui_.gnomad_constraints->setText("o/e syn: " +info.oe_syn + ", o/e mis: " + info.oe_mis + ", o/e lof: " + info.oe_lof + ", pLI: " + info.pli);
 
