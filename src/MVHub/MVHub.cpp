@@ -133,6 +133,10 @@ void MVHub::tableContextMenu(QPoint pos)
 	menu.addSeparator();
 	QAction* a_export = menu.addAction("Export to GRZ/KDK");
 	a_export->setEnabled(ui_.f_ready_export->isChecked() && rows.count()>0);
+	QAction* a_export_grz = menu.addAction("Export to GRZ only");
+	a_export_grz->setEnabled(a_export->isEnabled());
+	QAction* a_export_kdk = menu.addAction("Export to KDK only");
+	a_export_kdk->setEnabled(a_export->isEnabled());
 	QAction* a_export_history = menu.addAction("Show export history");
 	a_export_history->setEnabled(rows.count()==1);
 	QAction* a_export_failed_email = menu.addAction("Email: export failed");
@@ -264,8 +268,11 @@ void MVHub::tableContextMenu(QPoint pos)
 		QSharedPointer<QDialog> dlg = GUIHelper::createDialog(table, title);
 		dlg->exec();
 	}
-	if (action==a_export)
+	if (action==a_export || action==a_export_grz || action==a_export_kdk)
 	{
+		bool export_grz = action==a_export || action==a_export_grz;
+		bool export_kdk = action==a_export || action==a_export_kdk;
+		QString export_target = export_grz && export_kdk ? "GRZ/KDK" : (export_grz ? "GRZ" : "KDK");
 		try
 		{
 			NGSD mvh_db(true, "mvh");
@@ -278,7 +285,7 @@ void MVHub::tableContextMenu(QPoint pos)
 			{
 				//init
 				QString cm_id = getString(r, c_cm);
-				QString title = "GRZ/KDK export of "+cm_id;
+				QString title = export_target+" export of "+cm_id;
 
 				//get ID
 				QByteArray id = mvh_db.getValue("SELECT id FROM case_data WHERE cm_id='"+cm_id+"'", false).toByteArray().trimmed();
@@ -288,7 +295,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				bool no_seq = getString(r, c_status)=="Abgebrochen" && getString(r, c_seq_type)=="Keine";
 
 				//add GRZ export - if it is not pending/done
-				if (!no_seq)
+				if (export_grz && !no_seq)
 				{
 					int pending_grz = mvh_db.getValue("SELECT count(*) FROM submission_grz WHERE case_id='"+id+"' and status='pending'").toInt();
 					int done_grz = mvh_db.getValue("SELECT count(*) FROM submission_grz WHERE case_id='"+id+"' and status='done'").toInt();
@@ -311,7 +318,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				}
 
 				//add KDK export - if it is not pending/done
-				if (getNetwork(r)==SE)
+				if (export_kdk && getNetwork(r)==SE)
 				{
 					int pending_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='pending'").toInt();
 					int done_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='done'").toInt();
@@ -334,7 +341,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				}
 
 				//add KDK export as done (we just need the TAN)
-				if (getNetwork(r)==FBREK)
+				if (export_kdk && getNetwork(r)==FBREK)
 				{
 					int done_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='done'").toInt();
 					if (done_kdk>0)
