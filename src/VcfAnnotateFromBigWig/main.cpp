@@ -121,7 +121,7 @@ public:
 						queue.changed.wait(&queue.mutex, wait_timeout);
 						report_progress();
 					}
-					if (!queue.error.isEmpty()) THROW(Exception, queue.error);
+					if (!queue.error.isEmpty()) break;
 					++queue.chunks_in_progress;
 				}
 
@@ -134,7 +134,7 @@ public:
 				if (in_p->error() != QFileDevice::NoError) THROW(FileAccessException, "Could not read input: " + in_p->errorString());
 
 				QMutexLocker locker(&queue.mutex);
-				if (!queue.error.isEmpty()) THROW(Exception, queue.error);
+				if (!queue.error.isEmpty()) break;
 				queue.pending.enqueue(std::move(job));
 				queue.changed.wakeAll();
 				report_progress();
@@ -151,19 +151,29 @@ public:
 					queue.changed.wait(&queue.mutex, wait_timeout);
 					report_progress();
 				}
-				if (!queue.error.isEmpty()) THROW(Exception, queue.error);
 			}
-			analysis_pool.waitForDone();
-			// a worker can report an initialization error even if the input was empty
-			if (!queue.error.isEmpty()) THROW(Exception, queue.error);
-			if (debug > 0) outstream << Helper::dateTime() << " analysis finished" << Qt::endl;
+		}
+		catch (const Exception& e)
+		{
+			queue.fail(e.message());
 		}
 		catch (...)
 		{
 			queue.fail("VCF annotation stopped");
-			analysis_pool.waitForDone();
-			throw;
 		}
+
+		// A worker can report an initialization error even if the input was empty.
+		analysis_pool.waitForDone();
+		if (!queue.error.isEmpty())
+		{
+			// Exceptions cannot safely unwind through Qt's event loop on macOS ARM.
+			QTextStream err(stderr);
+			err << applicationName() << " " << version() << Qt::endl;
+			err << "Exception: " << queue.error << Qt::endl;
+			setExitErrorState(true);
+			return;
+		}
+		if (debug > 0) outstream << Helper::dateTime() << " analysis finished" << Qt::endl;
 	}
 };
 

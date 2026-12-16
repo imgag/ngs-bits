@@ -1,6 +1,7 @@
 #include "TestFramework.h"
 #include "TestFrameworkNGS.h"
 #include "Helper.h"
+#include <QProcess>
 
 TEST_CLASS(VcfAnnotateFromBigWig_Test)
 {
@@ -10,13 +11,20 @@ private:
 		const QString input = Helper::tempFileName(".vcf");
 		Helper::storeTextFile(input, {"chr1\tinvalid\t.\tA\tG\t.\t.\t."});
 
-		EXECUTE_FAIL("VcfAnnotateFromBigWig", "-mode max -threads 3 -prefetch 3 -block_size 1 -name PHYLOP -in " + input + " -bw " + TESTDATA("data_in/VcfAnnotateFromBigWig_phyloP_chr1_part.bw"));
-		IS_TRUE(Helper::openFileForReading(lastLogFile())->readAll().contains("Could not convert VCF variant position 'invalid'"));
-
-		EXECUTE_FAIL("VcfAnnotateFromBigWig", "-mode max -threads 3 -prefetch 3 -block_size 1 -name PHYLOP -in " + input + " -bw " + TESTDATA("data_in/VcfAnnotateFromBigWig_in.vcf"));
-		IS_TRUE(Helper::openFileForReading(lastLogFile())->readAll().contains("Magic number of file doesn't belong to BigWig"));
-
-		IS_TRUE(QFile::remove(input));
+		const QList<QPair<QString, QByteArray>> failures = {
+			{TESTDATA("data_in/VcfAnnotateFromBigWig_phyloP_chr1_part.bw"), "Could not convert VCF variant position 'invalid'"},
+			{TESTDATA("data_in/VcfAnnotateFromBigWig_in.vcf"), "Magic number of file doesn't belong to BigWig"}
+		};
+		for (const auto& [bw, message] : failures)
+		{
+			QProcess process;
+			process.start(QCoreApplication::applicationDirPath() + "/VcfAnnotateFromBigWig", {"-mode", "max", "-threads", "3", "-prefetch", "3", "-block_size", "1", "-name", "PHYLOP", "-in", input, "-bw", bw});
+			IS_TRUE(process.waitForFinished());
+			I_EQUAL(process.exitStatus(), QProcess::NormalExit);
+			I_EQUAL(process.exitCode(), 1);
+			const QByteArray error = process.readAllStandardError();
+			if (!error.contains(message)) TEST_FAILED("Expected '" + message + "' in stderr:\n" + error);
+		}
 	}
 
 	TEST_METHOD(small_bounded_queue)
