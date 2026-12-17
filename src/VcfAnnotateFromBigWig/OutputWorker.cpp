@@ -1,56 +1,60 @@
 #include "OutputWorker.h"
 
-#include <Helper.h>
-#include <QThread>
+#include "Exceptions.h"
+#include "Helper.h"
 
-OutputWorker::OutputWorker(QList<AnalysisJob>& job_pool, QString output_filename)
-	: QRunnable()
-	, terminate_(false)
-	, job_pool_(job_pool)
-	, out_p_(Helper::openFileForWriting(output_filename, true))
-	, write_chunk_(0)
+OutputWorker::OutputWorker(AnalysisQueue& queue, const QString& output_filename)
+	: queue_(queue)
+	, output_filename_(output_filename)
 {
-
 }
 
 void OutputWorker::run()
 {
-	while(!terminate_)
+	try
 	{
-		for (int j=0; j<job_pool_.count(); ++j)
+		QSharedPointer<QFile> output = Helper::openFileForWriting(output_filename_, true);
+		int next_chunk = 0;
+		while (true)
 		{
-			AnalysisJob& job = job_pool_[j];
-			if (job.status!=TO_BE_WRITTEN) continue;
-
-			try
+			AnalysisJob job;
 			{
-				if (job.chunk_id == write_chunk_)
+				QMutexLocker locker(&queue_.mutex);
+				while (!queue_.completed.contains(next_chunk) && queue_.error.isEmpty() && !(queue_.input_done && queue_.chunks_in_progress == 0))
 				{
-					foreach(const QByteArray& line, job.current_chunk_processed)
-					{
-						out_p_->write(line);
-					}
-
-					++write_chunk_;
-					out_p_->flush();
-					job.clear();
-					job.status = DONE;
+					queue_.changed.wait(&queue_.mutex);
 				}
-				else
+				if (!queue_.error.isEmpty() || (queue_.input_done && queue_.chunks_in_progress == 0)) return;
+				auto it = queue_.completed.find(next_chunk);
+				job = std::move(it.value());
+				queue_.completed.erase(it);
+			}
+
+			for (const QByteArray& line : job.current_chunk_processed)
+			{
+				qint64 written = 0;
+				while (written < line.size())
 				{
-					//sleep
-					QThread::msleep(200);
+					qint64 count = output->write(line.constData() + written, line.size() - written);
+					if (count <= 0) THROW(FileAccessException, "Could not write output: " + output->errorString());
+					written += count;
 				}
 			}
-			catch(Exception& e)
-			{
-				job.status = ERROR;
-				job.error_message = e.message();
-				terminate();
-			}
+			if (!output->flush()) THROW(FileAccessException, "Could not flush output: " + output->errorString());
+			job.current_chunk_processed.clear();
+			++next_chunk;
+
+			QMutexLocker locker(&queue_.mutex);
+			--queue_.chunks_in_progress;
+			queue_.changed.wakeAll();
 		}
 	}
-
-	//close output file
-	out_p_->close();
+	catch (const Exception& e)
+	{
+		queue_.fail(e.message());
+	}
+	catch (...)
+	{
+		queue_.fail("Unexpected error in the VCF output worker");
+	}
 }

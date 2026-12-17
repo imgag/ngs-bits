@@ -1825,6 +1825,10 @@ void MainWindow::aiDivaScore()
 		//show progress dialog
 		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking, it may take several minutes, please wait", 0, 1, false);
 
+		QElapsedTimer aidiva_timer;
+		aidiva_timer.start();
+		Log::info("Calling aiDIVA endpoint");
+
 		//call GSverServer end-point
 		HttpHeaders add_headers;
 		add_headers.insert("Accept", "text/plain");
@@ -1836,11 +1840,13 @@ void MainWindow::aiDivaScore()
 		//reloading the currently opened proccessed sample after the successful file overwrite
 		if (response.status_code==201)
 		{
+			Log::info("Successfully retrieved aiDIVA data");
 			QString aidiva_results = Helper::tempFileName(".gsvar");
 			QSharedPointer<QFile> out_file = Helper::openFileForWriting(aidiva_results, false, false);
 			out_file->write(response.body);
 
-			loadFile(aidiva_results);
+			variants_.clear();
+			variants_.load(aidiva_results);
 
 			// remove the temporary file after loading it
 			QFile::remove(aidiva_results);
@@ -1850,6 +1856,8 @@ void MainWindow::aiDivaScore()
 		//update variant list
 		ui_.filters->reset(true);
 		ui_.filters->setFilter("aiDIVA score/rank");
+
+		Log::perf("Processing aiDIVA API call took:", aidiva_timer);
 	}
 	catch (Exception& e)
 	{		

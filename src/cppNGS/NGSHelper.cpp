@@ -522,7 +522,7 @@ const QMap<QByteArray, ImprintingInfo>& NGSHelper::imprintingGenes()
 	return output;
 }
 
-GeneSet &NGSHelper::episignatureGenes()
+const GeneSet& NGSHelper::episignatureGenes()
 {
 	static GeneSet output;
 
