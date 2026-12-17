@@ -25,61 +25,65 @@
 #include <QCoreApplication>
 #include <QSqlError> //Comment to prevent removal by fix_includes.php
 #include <QJsonArray>
+#include <QMutex>
+
+// Serialize driver creation and automatic cleanup to prevent races in QMYSQL's shared counter.
+static QSharedPointer<QSqlDatabase> createNgsdConnection()
+{
+	static QMutex driver_mutex;
+	const QString name = "NGSD_" + QUuid::createUuid().toString();
+	auto cleanup = [name](QSqlDatabase* db)
+	{
+		QMutexLocker lock(&driver_mutex);
+		delete db; //release our handle before removing the named connection
+		QSqlDatabase::removeDatabase(name);
+	};
+
+	QMutexLocker lock(&driver_mutex);
+	return {new QSqlDatabase(QSqlDatabase::addDatabase("QMYSQL", name)), cleanup};
+}
 
 NGSD::NGSD(bool test_db, QString test_name_override, bool open)
-	: test_db_(test_db)
+	: db_(createNgsdConnection())
+	, test_db_(test_db)
 	, debug_(false)
 	, debug_min_s_(-1)
 	, cache_context_(!test_name_override.isEmpty() ? -1 : (test_db ? 1 : 0))
 	, open_(open)
 {
-	const QString db_identifier = "NGSD_" + QUuid::createUuid().toString();
-	try
+	//connect to DB
+	QString db_name;
+	if (ClientHelper::isClientServerMode() && !ClientHelper::isRunningOnServer() && !test_db_) //get credentials from server in client-server mode
 	{
-		db_.reset(new QSqlDatabase(QSqlDatabase::addDatabase("QMYSQL", db_identifier)));
-
-		//connect to DB
-		QString db_name;
-		if (ClientHelper::isClientServerMode() && !ClientHelper::isRunningOnServer() && !test_db_) //get credentials from server in client-server mode
-		{
-			db_->setHostName(LoginManager::ngsdHostName());
-			db_->setPort(LoginManager::ngsdPort());
-			db_->setDatabaseName(LoginManager::ngsdName());
-			db_->setUserName(LoginManager::ngsdUser());
-			db_->setPassword(LoginManager::ngsdPassword());
-			db_name = LoginManager::ngsdName();
-		}
-		else
-		{
-			QString prefix = "ngsd";
-			if (test_db_) prefix += "_test";
-			if (test_db_ && !test_name_override.isEmpty()) prefix = test_name_override;
-			db_->setHostName(Settings::string(prefix + "_host"));
-			db_->setPort(Settings::integer(prefix + "_port"));
-			db_->setDatabaseName(Settings::string(prefix + "_name"));
-			db_->setUserName(Settings::string(prefix + "_user"));
-			db_->setPassword(Settings::string(prefix + "_pass"));
-			db_name = prefix;
-		}
-		QByteArray db_ssl_ca = Settings::string("db_ssl_ca", true).trimmed().toUtf8();
-		if (!db_ssl_ca.isEmpty())
-		{
-			//setting certificate authorities (e.g. needed to validate secure connections to AWS DB servers)
-			db_->setConnectOptions("SSL_CA=" + db_ssl_ca);
-		}
-
-		if (open && !db_->open())
-		{
-			THROW(DatabaseException, "Could not connect to NGSD database '" + db_name + "': " + db_->lastError().text());
-		}
+		db_->setHostName(LoginManager::ngsdHostName());
+		db_->setPort(LoginManager::ngsdPort());
+		db_->setDatabaseName(LoginManager::ngsdName());
+		db_->setUserName(LoginManager::ngsdUser());
+		db_->setPassword(LoginManager::ngsdPassword());
+		db_name = LoginManager::ngsdName();
 	}
-	catch (...)
+	else
 	{
-		//The constructor will not invoke the destructor. Remove the named Qt connection here
-		//after releasing our handle so failed construction does not leak registry entries.
-		db_.clear();
-		QSqlDatabase::removeDatabase(db_identifier);
-		throw;
+		QString prefix = "ngsd";
+		if (test_db_) prefix += "_test";
+		if (test_db_ && !test_name_override.isEmpty()) prefix = test_name_override;
+		db_->setHostName(Settings::string(prefix + "_host"));
+		db_->setPort(Settings::integer(prefix + "_port"));
+		db_->setDatabaseName(Settings::string(prefix + "_name"));
+		db_->setUserName(Settings::string(prefix + "_user"));
+		db_->setPassword(Settings::string(prefix + "_pass"));
+		db_name = prefix;
+	}
+	QByteArray db_ssl_ca = Settings::string("db_ssl_ca", true).trimmed().toUtf8();
+	if (!db_ssl_ca.isEmpty())
+	{
+		//setting certificate authorities (e.g. needed to validate secure connections to AWS DB servers)
+		db_->setConnectOptions("SSL_CA=" + db_ssl_ca);
+	}
+
+	if (open && !db_->open())
+	{
+		THROW(DatabaseException, "Could not connect to NGSD database '" + db_name + "': " + db_->lastError().text());
 	}
 }
 
@@ -3951,15 +3955,7 @@ void NGSD::executeQueriesFromFile(QString filename)
 	}
 }
 
-NGSD::~NGSD()
-{
-	//Log::info("MYSQL closing  - name: " + db_->connectionName());
-
-	//close database and remove it
-	QString connection_name = db_->connectionName();
-	db_.clear();
-	QSqlDatabase::removeDatabase(connection_name);
-}
+NGSD::~NGSD() = default;
 
 bool NGSD::isOpen() const
 {
