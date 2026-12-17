@@ -20,6 +20,7 @@ TOOLS_NGS = \
 	BamDownsample \ 
 	BamExtract \ 
 	BamFilter \ 
+	BamHaplotag \ 
 	BamInfo \ 
 	BamRemoveVariants \ 
 	BamToFastq \ 
@@ -131,6 +132,8 @@ TOOLS_NGS = \
 	VcfToBed \ 
 	VcfToBedpe \ 
 	VcfToTsv \ 
+	VcfStoreSourceVariant \
+	VcfPruneSourceVariant \
 
 #tools depending on cppNGSD
 TOOLS_NGSD = \

@@ -1,6 +1,6 @@
 include("../test.pri")
 
-QT       += sql
+QT       += sql xml
 QTPLUGIN += QSQLMYSQL
 
 #include cppXML library

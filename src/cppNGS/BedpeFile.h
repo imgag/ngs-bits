@@ -197,15 +197,23 @@ public:
 	void load(const QString& file_name);
 	///Loads the header, but no content lines.
 	void loadHeaderOnly(const QString& file_name);
+	const QString& filename() const
+	{
+		return filename_;
+	}
 
 	///Returns if the file is valid. It is invalid e.g. after default-construction or calling clear().
-	bool isValid() const;
+	bool isValid() const
+	{
+		return !filename_.isEmpty();
+	}
 
 	///Returns if the file contains somatic structural variants.
 	bool isSomatic() const;
 
 	void clear()
 	{
+		filename_.clear();
 		annotation_headers_.clear();
 		headers_.clear();
 		lines_.clear();

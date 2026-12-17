@@ -35,6 +35,7 @@ enum class PathType
 	ROH, //ROH file (TSV format)
 	PRS, //polygenic risk scores (TSV format)
 	MANTA_EVIDENCE, //Reads that were used for structural variant calling (BAM format)
+	MRJD_EVIDENCE, //Mapping of reads from pseudo gene regions to a custom genome with combined pseudo-gene/gene regions (BAM format)
 	COPY_NUMBER_RAW_DATA, //Copy number estimates based on coverage (SEG format)
 	CNV_RAW_DATA_CALL_REGIONS,//Copy number raw data for call regions (SEG format)
 	CIRCOS_PLOT, //CIRCOS plot (PNG format)
@@ -66,6 +67,11 @@ enum class PathType
 	METHYLATION_IMAGE, // image of a given methylation locus (PNG format)
 	METHYLATION_COHORT_IMAGE, // cohort plot of a given methylation locus (PNG format)
 	PARAPHASE_EVIDENCE, //Corrected mapping of pseudo gene regions (BAM format)
+	METHYLATION_TRACK, //Bedmethyl file (combined)
+	METHYLATION_TRACK_HP1, //Bedmethyl file (haplotype 1)
+	METHYLATION_TRACK_HP2, //Bedmethyl file (haplotype 2)
+	PHASING_TRACK, //BED track of all phasing blocks (calculated based on het small vars)
+	EPIGEN, //Epigen TSV file for upload to epigen central
 	OTHER // everything else
 };
 
@@ -177,6 +183,8 @@ struct FileLocation
 				return "CNV_RAW_DATA_CALL_REGIONS";
 			case PathType::MANTA_EVIDENCE:
 				return "MANTA_EVIDENCE";
+			case PathType::MRJD_EVIDENCE:
+				return "MRJD_EVIDENCE";
 			case PathType::OTHER:
 				return "OTHER";
 			case PathType::REPEAT_EXPANSIONS:
@@ -253,7 +261,16 @@ struct FileLocation
 				return "METHYLATION_COHORT_IMAGE";
 			case PathType::PARAPHASE_EVIDENCE:
 				return "PARAPHASE_EVIDENCE";
-
+			case PathType::METHYLATION_TRACK:
+				return "METHYLATION_TRACK";
+			case PathType::METHYLATION_TRACK_HP1:
+				return "METHYLATION_TRACK_HP1";
+			case PathType::METHYLATION_TRACK_HP2:
+				return "METHYLATION_TRACK_HP2";
+			case PathType::PHASING_TRACK:
+				return "PHASING_TRACK";
+			case PathType::EPIGEN:
+				return "EPIGEN";
 		}
 		THROW(ProgrammingException, "Unhandled path type '" + QString::number((int)pathtype) + "' in typeToString()!");
 	}
@@ -274,6 +291,7 @@ struct FileLocation
 		if (in_upper == "COPY_NUMBER_RAW_DATA") return PathType::COPY_NUMBER_RAW_DATA;
 		if (in_upper == "CNV_RAW_DATA_CALL_REGIONS") return PathType::CNV_RAW_DATA_CALL_REGIONS;
 		if (in_upper == "MANTA_EVIDENCE") return PathType::MANTA_EVIDENCE;
+		if (in_upper == "MRJD_EVIDENCE") return PathType::MRJD_EVIDENCE;
 		if (in_upper == "REPEAT_EXPANSIONS") return PathType::REPEAT_EXPANSIONS;
 		if (in_upper == "LOWCOV_BED") return PathType::LOWCOV_BED;
 		if (in_upper == "MSI") return PathType::MSI;
@@ -312,6 +330,11 @@ struct FileLocation
 		if (in_upper == "METHYLATION_IMAGE") return PathType::METHYLATION_IMAGE;
 		if (in_upper == "METHYLATION_COHORT_IMAGE") return PathType::METHYLATION_COHORT_IMAGE;
 		if (in_upper == "PARAPHASE_EVIDENCE") return PathType::PARAPHASE_EVIDENCE;
+		if (in_upper == "METHYLATION_TRACK") return PathType::METHYLATION_TRACK;
+		if (in_upper == "METHYLATION_TRACK_HP1") return PathType::METHYLATION_TRACK_HP1;
+		if (in_upper == "METHYLATION_TRACK_HP2") return PathType::METHYLATION_TRACK_HP2;
+		if (in_upper == "PHASING_TRACK") return PathType::PHASING_TRACK;
+		if (in_upper == "EPIGEN") return PathType::EPIGEN;
 		THROW(ProgrammingException, "Unhandled path type string '" + in_upper + "' in stringToType()!");
 	}
 
@@ -343,6 +366,8 @@ struct FileLocation
 				return "copy-number raw data for call regions";
 			case PathType::MANTA_EVIDENCE:
 				return "evidence BAM file for structural variants";
+			case PathType::MRJD_EVIDENCE:
+				return "evidence BAM file for MRJD caller";
 			case PathType::REPEAT_EXPANSIONS:
 				return "repeat expansions";
 			case PathType::LOWCOV_BED:
@@ -419,6 +444,16 @@ struct FileLocation
 				return "cohort plot of a given methylation locus";
 			case PathType::PARAPHASE_EVIDENCE:
 				return "BAM of pseudo gene regions (Paraphase)";
+			case PathType::METHYLATION_TRACK:
+				return "Methylation track as Bedmethyl file (combined)";
+			case PathType::METHYLATION_TRACK_HP1:
+				return "Methylation track as Bedmethyl file (for haplotype 1)";
+			case PathType::METHYLATION_TRACK_HP2:
+				return "Methylation track as Bedmethyl file (for haplotype 2)";
+			case PathType::PHASING_TRACK:
+				return "BED track of phasing blocks";
+			case PathType::EPIGEN:
+				return "Epigen TSV file for upload to epigen central";
 		}
 		THROW(ProgrammingException, "Unhandled path type '" + QString::number((int)pathtype) + "' in typeToHumanReadableString()!");
 	}

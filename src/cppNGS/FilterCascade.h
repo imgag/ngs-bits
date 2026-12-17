@@ -297,6 +297,16 @@ class CPPNGSSHARED_EXPORT FilterFactory
 		static const QMap<QString, FilterBase*(*)()>& getRegistry();
 };
 
+//Region filter
+class CPPNGSSHARED_EXPORT FilterRegion
+	: public FilterBase
+{
+public:
+	FilterRegion();
+	QString toText() const override;
+	void apply(const VariantList& variants, FilterResult& result) const override;
+};
+
 //Allele-frequency filter
 class CPPNGSSHARED_EXPORT FilterAlleleFrequency
 	: public FilterBase
@@ -610,6 +620,17 @@ class CPPNGSSHARED_EXPORT FilterGSvarScoreAndRank
 		QString toText() const override;
 		void apply(const VariantList& variants, FilterResult& result) const override;
 };
+
+//Filter for top variants in GSvar ranking.
+class CPPNGSSHARED_EXPORT FilterAIDivaScoreAndRank
+	: public FilterBase
+{
+public:
+	FilterAIDivaScoreAndRank();
+	QString toText() const override;
+	void apply(const VariantList& variants, FilterResult& result) const override;
+};
+
 
 //Filter for tumor/normal allele frequency
 class CPPNGSSHARED_EXPORT FilterSomaticAlleleFrequency

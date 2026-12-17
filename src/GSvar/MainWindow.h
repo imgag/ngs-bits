@@ -149,7 +149,6 @@ public slots:
 	void on_actionRepeatExpansion_triggered();
 	void on_actionReportPolymorphisms_triggered();
 	void on_actionSample_triggered();
-	void on_actionSampleGroup_triggered();
 	void on_actionSender_triggered();
 	void on_actionSpecies_triggered();
 	void on_actionUsers_triggered();
@@ -201,6 +200,8 @@ public slots:
 	void exportHerediCareVCF();
 	///GSvar export
 	void exportGSvar();
+	///Epigen export
+	void exportEpigen();
 	///Preferred transcript list
 	void on_actionPreferredTranscripts_triggered();
 	///Somatic gene roles
@@ -380,6 +381,9 @@ public slots:
 	///Opens a custom track in IGV
 	void openCustomIgvTrack();
 
+	///Annotates a VCF file with aiDIVA score
+	void aiDivaScore();
+
 	///Edit validation status of current variant
 	void editVariantValidation(int index);
 	///Edit comment of current variant
@@ -525,6 +529,9 @@ protected:
 	//Returns the path to the genome viewer app
 	QString viewerApp(bool only_igv=false);
 
+	/// Returns a list of phenotypes, based on the current filters or sample data
+	PhenotypeList getPhenotypeList(QString title);
+
 private:
 	//GUI
 	Ui::MainWindow ui_;
@@ -536,7 +543,7 @@ private:
 	BackgroundJobDialog* bg_job_dialog_;
 
 	//DATA
-	QString filename_;
+	QString filename_;	
 	VariantList variants_;
 	struct VariantListChange
 	{

@@ -17,7 +17,7 @@ public:
 	void run() override;
 
 private:
-	const int STREAM_CHUNK_SIZE = 1024*10;
+	const int STREAM_CHUNK_SIZE = 1024*64;
 	QString intToHex(int input);
 
 	void closeConnection(QSharedPointer<QSslSocket> socket);

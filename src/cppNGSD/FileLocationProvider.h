@@ -38,6 +38,14 @@ public:
 	virtual FileLocation getMethylationImage(QString locus) const = 0;
 	//Returns the methylation image of a given locus
 	virtual FileLocation getMethylationCohortImage(QString locus) const = 0;
+	//Returns the methylation track (for each haplotype)
+	virtual FileLocation getMethylationTrackFile() const = 0;
+	virtual FileLocation getMethylationTrackFileHP1() const = 0;
+	virtual FileLocation getMethylationTrackFileHP2() const = 0;
+	//Returns the phasing track
+	virtual FileLocation getPhasingTrackFile() const = 0;
+	//Returns the methylation track of a given locus
+	virtual FileLocation getEpigenFile() const = 0;
 
 	//############################## sample-specific files ##############################
 	//Returns sample-specific BAM files
@@ -60,6 +68,8 @@ public:
 	virtual FileLocationList getRepeatExpansionFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific reads supporting structural variant calls (BAM format)
 	virtual FileLocationList getMantaEvidenceFiles(bool return_if_missing) const = 0;
+	//Returns sample-specific reads mapped to a custom genome with combined pseudo-gene/gene region (BAM format)
+	virtual FileLocationList getMRJDEvidenceFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific polygenic risk score files (TSV format)
 	virtual FileLocationList getPrsFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific CIRCOS plot files.
@@ -72,6 +82,7 @@ public:
 	virtual FileLocationList getSomaticLowCoverageFiles(bool return_if_missing) const = 0;
 	//Returns sample-specific reads mapped to the correct pseudo gene (BAM format)
 	virtual FileLocationList getParaphaseEvidenceFiles(bool return_if_missing) const = 0;
+
 
 
 	//############################## somatic-only files ##############################

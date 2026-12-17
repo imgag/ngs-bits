@@ -300,6 +300,9 @@ void BamAlignmentWrapper::storeCigarData(const BamAlignment& alignment, const Se
 {
 	events.clear();
 	mismatches.clear();
+	methylation_5mc.clear();
+	const auto methylation = alignment.methylation5mC();
+	int methylation_index = 0;
 
 	int read_pos =0;
 	int genome_pos = alignment.start();
@@ -349,6 +352,12 @@ void BamAlignmentWrapper::storeCigarData(const BamAlignment& alignment, const Se
 			{
 				char base = alignment.base(read_pos) | 32;
 				int qual = alignment.quality(read_pos);
+				while (methylation_index < methylation.size() && methylation[methylation_index].first < read_pos) ++methylation_index;
+				while (methylation_index < methylation.size() && methylation[methylation_index].first == read_pos)
+				{
+					methylation_5mc.append({genome_pos, methylation[methylation_index].second});
+					++methylation_index;
+				}
 				c_data.bases.push_back(base);
 				c_data.qualities << qual;
 				int idx = genome_pos - ref_start;

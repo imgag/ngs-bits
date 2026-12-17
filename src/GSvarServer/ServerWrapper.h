@@ -31,7 +31,9 @@ public slots:
 private:
 	ClientInfo readClientInfoFromFile();
 	QByteArray readUserNotificationFromFile();
-	QSslKey readPrivateKey(const QString &filePath, const QByteArray &passPhrase = QByteArray());
+	QString algorithmAsString(QSsl::KeyAlgorithm enum_value);
+	QSsl::KeyAlgorithm getKeyAlgorithm(const QString &file_path);
+	QSslKey readPrivateKey(const QString &file_path, const QByteArray &pass_phrase = QByteArray());
 	QSharedPointer<SslServer> server_;
 	QSharedPointer<ScheduledCacheCleaner> scheduled_cache_cleaner_;
 	bool is_running_;

@@ -1,0 +1,38 @@
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr20,length=64444167>
+##INFO=<ID=F,Number=0,Type=Flag,Description="Result from full-alignment calling">
+##INFO=<ID=LEN,Number=A,Type=Integer,Description="allele length">
+##INFO=<ID=P,Number=0,Type=Flag,Description="Result from pileup calling">
+##INFO=<ID=TYPE,Number=A,Type=String,Description="The type of allele, either snp, mnp, ins, del, or complex.">
+##INFO=<ID=PE,Number=1,Type=Float,Description="Phasing entropy in bits; 0 means either a unanimous vote or no incoming votes (block start), 1 means maximally ambiguous">
+##INFO=<ID=H1,Number=1,Type=Float,Description="Weighted HP1 vote count">
+##INFO=<ID=H2,Number=1,Type=Float,Description="Weighted HP2 vote count">
+##FILTER=<ID=LowQual,Description="Low quality variant">
+##FILTER=<ID=mosaic,Description="Putative mosaic variants.">
+##FILTER=<ID=NonMosaic,Description="no description available">
+##FILTER=<ID=NonSomatic,Description="no description available">
+##FILTER=<ID=off-target,Description="Variant marked as 'off-target'.">
+##FILTER=<ID=RefCall,Description="Reference call">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths for the ref and alt alleles in the order listed">
+##FORMAT=<ID=AF,Number=A,Type=Float,Description="Observed allele frequency in reads, for each ALT allele, in the same order as listed, or the REF allele for a RefCall">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Approximate read depth (reads 1. with MQ below 5 or an user-specified threshold, or 2. selected by 'samtools view -F 2316', are filtered)">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype Quality">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Normalized, Phred-scaled likelihoods for genotypes as defined in the VCF specification">
+##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set identifier">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	SAMPLE1
+chr20	733181	.	T	TTATG	46	PASS	F	GT:DP:AF:GQ:PS	1|0:40:0.5:45:121264
+chr20	733364	.	A	G	28	PASS	P	GT:DP:AF:GQ:PS	1/1:42:1:27:.
+chr20	733492	.	TA	T	31	PASS	P	GT:DP:AF:GQ:PS	1/1:42:0.976:31:.
+chr20	733573	.	AAAAAC	A	25	PASS	P	GT:DP:AF:GQ:PS	0/1:42:0.429:25:.
+chr20	733617	.	G	A	64	PASS	F;PE=0.018;H1=1;H2=580	GT:DP:AF:GQ:PS	1|0:42:0.524:63:121264
+chr20	733672	.	C	G	60	PASS	F;PE=0.018;H1=1;H2=600	GT:DP:AF:GQ:PS	1|0:42:0.5:60:121264
+chr20	733818	.	A	G	31	PASS	P	GT:DP:AF:GQ:PS	1/1:43:0.837:30:.
+chr20	734373	.	C	T	53	PASS	F;PE=0.017;H1=1;H2=620	GT:DP:AF:GQ:PS	1|0:42:0.524:53:121264
+chr20	734383	.	G	A	60	PASS	F;PE=0.017;H1=1;H2=640	GT:DP:AF:GQ:PS	1|0:42:0.524:60:121264
+chr20	734531	.	G	T	33	PASS	P	GT:DP:AF:GQ:PS	1/1:45:0.978:33:.
+chr20	734610	.	G	GGTGTGT,GGTGTGTGT	34	PASS	.	GT:DP:AF:GQ:PS	2/1:45:0.444,0.422:34:.
+chr20	735203	.	C	CA	55	PASS	F	GT:DP:AF:GQ:PS	1/1:47:0.809:55:.
+chr20	735555	.	A	G	27	PASS	P	GT:DP:AF:GQ:PS	1/1:46:0.978:27:.
+chr20	735589	.	A	G	39	PASS	F;PE=0.016;H1=660;H2=1	GT:DP:AF:GQ:PS	0|1:46:0.5:39:121264

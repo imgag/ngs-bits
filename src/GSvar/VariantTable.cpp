@@ -241,6 +241,7 @@ void VariantTable::customContextMenu(QPoint pos)
 			sub_menu = menu.addMenu(g);
 			sub_menu->addAction(QIcon("://Icons/NGSD_gene.png"), "Gene tab")->setEnabled(ngsd_user_logged_in);
 			sub_menu->addAction(QIcon("://Icons/Google.png"), "Google");
+			sub_menu->addAction(QIcon("://Icons/GoogleScholar.png"), "Google Scholar");
             for (const GeneDB& db : GeneInfoDBs::all())
 			{
 				sub_menu->addAction(db.icon, db.name);
@@ -426,7 +427,7 @@ void VariantTable::customContextMenu(QPoint pos)
 		{
 			GlobalServiceProvider::openGeneTab(gene);
 		}
-		else if (text=="Google")
+		else if (text=="Google" || text=="Google Scholar")
 		{
 			QString query = gene + " AND (mutation";
 			for (const Phenotype& pheno : std::as_const(active_phenotypes_))
@@ -435,7 +436,7 @@ void VariantTable::customContextMenu(QPoint pos)
 			}
 			query += ")";
 
-			QDesktopServices::openUrl(QUrl("https://www.google.com/search?q=" + query.replace("+", "%2B").replace(' ', '+')));
+			QDesktopServices::openUrl(QUrl((text=="Google" ? "https://www.google.com/search?q=" : "https://www.google.com/search?q=") + query.replace("+", "%2B").replace(' ', '+')));
 		}
 		else //other databases
 		{
@@ -601,7 +602,7 @@ void VariantTable::updateTable(VariantList& variants, const FilterResult& filter
                 item->setBackground(QBrush(QColor(Qt::red)));
 				is_warning_line = true;
 			}
-			else if (anno_index==i_clinvar && anno.contains("pathogenic") && !anno.contains("conflicting interpretations of pathogenicity")) //matches "pathogenic" and "likely pathogenic"
+			else if (anno_index==i_clinvar && anno.contains("pathogenic") && !anno.contains("conflicting")) //matches "pathogenic" and "likely pathogenic"
 			{
                 item->setBackground(QBrush(QColor(Qt::red)));
 				is_warning_line = true;

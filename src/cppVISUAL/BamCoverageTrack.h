@@ -25,6 +25,8 @@ struct CPPVISUALSHARED_EXPORT BaseCoverage // stores coverage at a given genome 
 
 	int insertions =0;
 	int deletions =0;
+	int methylated_count =0;
+	int unmethylated_count =0;
 
 	int a() const {return forward_a + reverse_a;}
 	int c() const {return forward_c + reverse_c;}

@@ -111,7 +111,7 @@ SomaticViccData SomaticVariantInterpreter::predictViccValue(const VariantList &v
 	//strong oncogenic evidence 1: known oncogenic amino acid change;
 	int clinvar_class = -1;
 	if(var.annotations()[i_clinvar].contains("likely pathogenic")) clinvar_class = 4;
-	else if(var.annotations()[i_clinvar].contains("pathogenic")) clinvar_class = 5;
+	else if(var.annotations()[i_clinvar].contains("pathogenic")) clinvar_class = 5; //TODO Alexander: exclude "conflicting"?!
 	else if(var.annotations()[i_clinvar].contains("likely benign")) clinvar_class = 2;
 	else if(var.annotations()[i_clinvar].contains("benign")) clinvar_class = 1;
 	if(!var.annotations()[i_cmc_mut_sign].trimmed().isEmpty() && !var.annotations()[i_cmc_mut_sign].contains("Other") && clinvar_class >= 4) //CMC mutation significance is 4 or 5

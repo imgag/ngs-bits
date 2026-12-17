@@ -1,0 +1,39 @@
+name: Retry unavailable macOS runner
+
+on:
+  workflow_run:
+    workflows: ["Qt 6.10.3 on MacOS 26 (arm64, M1)"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # GitHub marks the workflow failed and the unassigned job cancelled.
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/mac_machine.yml' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retry once if GitHub could not assign a macOS runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          # Check the latest attempt in case someone already retried manually.
+          check_url=$(gh api "$run/jobs" --jq '
+            .jobs[] | select(.name == "mac-build-and-test" and .run_attempt == 1
+              and .conclusion == "cancelled" and (.steps | length) == 0) | .check_run_url')
+          if [[ -z "$check_url" ]]; then
+            exit 0
+          fi
+
+          reason=$(gh api "$check_url/annotations" --jq '.[] | select(.annotation_level == "failure") | .message')
+          if [[ "$reason" == "The job was not acquired by Runner of type hosted even after multiple attempts" ]]; then
+            echo "Retrying macOS run $RUN_ID because GitHub could not assign a runner."
+            gh api --method POST "$run/rerun"
+          fi

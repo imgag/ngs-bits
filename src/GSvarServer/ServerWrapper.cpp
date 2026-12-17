@@ -215,32 +215,22 @@ ClientInfo ServerWrapper::readClientInfoFromFile()
 	return info;
 }
 
-QSslKey ServerWrapper::readPrivateKey(const QString& filePath, const QByteArray& passPhrase)
+QSslKey ServerWrapper::readPrivateKey(const QString& file_path, const QByteArray& pass_phrase)
 {
-	QFile keyFile(filePath);
-	if (!keyFile.open(QIODevice::ReadOnly))
+	QFile key_file(file_path);
+	if (!key_file.open(QIODevice::ReadOnly))
 	{
-		Log::error("Unable to open key file: " + filePath);
+		Log::error("Unable to open key file: " + file_path);
 		return QSslKey();
 	}
 
-	QByteArray keyData = keyFile.readAll();
-	keyFile.close();
+	QByteArray key_data = key_file.readAll();
+	key_file.close();
 
-	Log::info(filePath);
-	if (filePath.endsWith(".key", Qt::CaseInsensitive))
-	{
-		Log::info("RSA encryption detected");
-		QSslKey privateKey(keyData, QSsl::Rsa);
-		return privateKey;
-	}
-
-	Log::info("ECDSA encryption detected");
-	QSslKey privateKey(keyData, QSsl::Ec, QSsl::Pem, QSsl::PrivateKey, passPhrase);
-	if (privateKey.isNull())
-	{
-		Log::error("Failed to parse private key");
-	}
+	QSsl::KeyAlgorithm key_algorithm = getKeyAlgorithm(file_path);
+	Log::info(algorithmAsString(key_algorithm) + " detected in " + file_path);
+	QSslKey privateKey(key_data, key_algorithm, QSsl::Pem, QSsl::PrivateKey, pass_phrase);
+	if (privateKey.isNull()) Log::error("Failed to parse the private key");
 
 	return privateKey;
 }
@@ -269,6 +259,57 @@ QByteArray ServerWrapper::readUserNotificationFromFile()
 	}
 
     return content;
+}
+
+QString ServerWrapper::algorithmAsString(QSsl::KeyAlgorithm enum_value)
+{
+	switch(enum_value)
+	{
+		case QSsl::Rsa:
+			return "RSA algorithm";
+			break;
+		case QSsl::Ec:
+			return "Elliptic Curve algorithm";
+			break;
+		case QSsl::Dsa:
+			return "DSA algorithm";
+			break;
+		case QSsl::Dh:
+			return "Diffie-Hellman algorithm";
+			break;
+		case QSsl::Opaque:
+			return "Black box key";
+		default:
+			THROW(ArgumentException, "Unknown key algorithm");
+	}
+}
+
+QSsl::KeyAlgorithm ServerWrapper::getKeyAlgorithm(const QString &file_path)
+{
+	QFile file(file_path);
+	if (!file.open(QIODevice::ReadOnly)) THROW(FileAccessException, "Could not read the key file:" + file_path);
+
+	QSslKey key;
+	for (QSsl::KeyAlgorithm algo : {QSsl::Rsa, QSsl::Ec, QSsl::Dsa, QSsl::Dh, QSsl::Opaque})
+	{
+		key = QSslKey(&file, algo, QSsl::Pem, QSsl::PrivateKey);
+		if (!key.isNull()) break;
+		file.seek(0);
+	}
+
+	if (key.isNull())
+	{
+		THROW(FileParseException, "Could not parse the key file possibly due to the wrong format or encryption:" + file_path);
+	}
+	else
+	{
+		Log::info("Key algorithm: " + algorithmAsString(key.algorithm()));
+		Log::info("Key length: " + QString::number(key.length()));
+
+		if (key.type() != QSsl::PrivateKey) THROW(ArgumentException, "You are not using a correct private key!");
+
+		return key.algorithm();
+	}
 }
 
 void ServerWrapper::cleanupSessionsAndUrls()

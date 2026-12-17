@@ -411,6 +411,9 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 			case PathType::MANTA_EVIDENCE:
 				file_list = file_locator->getMantaEvidenceFiles(return_if_missing);
 				break;
+			case PathType::MRJD_EVIDENCE:
+				file_list = file_locator->getMRJDEvidenceFiles(return_if_missing);
+				break;
 			case PathType::CIRCOS_PLOT:
 				file_list = file_locator->getCircosPlotFiles(return_if_missing);
 				break;
@@ -486,7 +489,22 @@ HttpResponse ServerController::locateFileByType(const HttpRequest& request)
 				file_list << file_locator->getMethylationCohortImage(locus);
 				break;
 			case PathType::PARAPHASE_EVIDENCE:
-				file_list = file_locator->getParaphaseEvidenceFiles(return_if_missing);
+				file_list << file_locator->getParaphaseEvidenceFiles(return_if_missing);
+				break;
+			case PathType::METHYLATION_TRACK:
+				file_list << file_locator->getMethylationTrackFile();
+				break;
+			case PathType::METHYLATION_TRACK_HP1:
+				file_list << file_locator->getMethylationTrackFileHP1();
+				break;
+			case PathType::METHYLATION_TRACK_HP2:
+				file_list << file_locator->getMethylationTrackFileHP2();
+				break;
+			case PathType::PHASING_TRACK:
+				file_list << file_locator->getPhasingTrackFile();
+				break;
+			case PathType::EPIGEN:
+				file_list << file_locator->getEpigenFile();
 				break;
 			case PathType::GSVAR:
 				file_list << FileLocation(url_entity.file_id, PathType::GSVAR, found_file, true);
@@ -802,6 +820,7 @@ HttpResponse ServerController::getAnalysisJobGSvarFile(const HttpRequest& reques
         NGSD db;
         int job_id = request.getUrlParams()["job_id"].toInt();
         AnalysisJob job = db.analysisInfo(job_id, true);
+        if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
         ps_name = db.processedSampleName(db.processedSampleId(job.samples[0].name));
         found_file_path = db.analysisJobGSvarFile(job_id);
 	}
@@ -887,6 +906,7 @@ HttpResponse ServerController::getAnalysisJobLog(const HttpRequest& request)
         NGSD db;
         int job_id = request.getUrlParams()["job_id"].toInt();
         AnalysisJob job = db.analysisInfo(job_id, true);
+        if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
         QString id = db.processedSampleName(db.processedSampleId(job.samples[0].name));
         QString log = db.analysisJobLatestLogInfo(job_id).file_name_with_path;
 
@@ -1317,6 +1337,37 @@ HttpResponse ServerController::getMultiSampleAnalysisInfo(const HttpRequest& req
     response_data.is_downloadable = false;
     return HttpResponse(response_data, body);
 }
+
+HttpResponse ServerController::annotateWithAiDivaScore(const HttpRequest &request)
+{
+	NGSD db;
+	QString ps_name =  request.getFormUrlEncoded()["ps_name"].toUtf8();
+	QString hpo_list = request.getFormUrlEncoded()["hpo_list"].toUtf8(); // comma-separated hpo terms
+	QString ps_folder = db.processedSamplePath(db.processedSampleId(ps_name), PathType::SAMPLE_FOLDER);
+
+	QStringList found_files = Helper::findFiles(ps_folder, ps_name + ".gsvar.gz", false);
+	if (found_files.size()==0) return HttpResponse(ResponseStatus::NOT_FOUND, request.getContentType(), EndpointManager::formatResponseMessage(request, "VCF.GZ file annotated with 'an_aidiva' does not exist at: " + ps_folder));
+
+	QProcess process;
+	process.setProcessChannelMode(QProcess::MergedChannels);
+	QString tmp_gsvar = Helper::tempFileName(".gsvar");
+	Log::info("Running megSAP tool an_aidiva_hpo.php (" + PipelineSettings::rootDir() + "/src/Tools/an_aidiva_hpo.php) for the sample: " + ps_name);
+	process.start("php", QStringList() << PipelineSettings::rootDir() + "/src/Tools/an_aidiva_hpo.php" << "-in" << found_files[0] << "-out" << tmp_gsvar << "-hpo_list" << hpo_list << "-threads" << Settings::string("threads"));
+	bool success = process.waitForFinished(-1);
+	if (!success || process.exitCode()>0)
+	{
+		return HttpResponse(ResponseStatus::INTERNAL_SERVER_ERROR, HttpUtils::detectErrorContentType(request.getHeaderByName("User-Agent")), EndpointManager::formatResponseMessage(request, QString("Error while executing an_aidiva_hpo.php: " + process.readAll())));
+	}
+
+	QSharedPointer<QFile> out_file = Helper::openFileForReading(tmp_gsvar, false);
+	QByteArray gsvar_data = out_file->readAll();
+	BasicResponseData response_data;
+	response_data.status = ResponseStatus::CREATED;
+	response_data.length = gsvar_data.length();
+	response_data.content_type = ContentType::TEXT_PLAIN;
+	return HttpResponse(response_data, gsvar_data);
+}
+
 HttpResponse ServerController::performLogin(const HttpRequest& request)
 {
 	if (!request.getFormUrlEncoded().contains("name") || !request.getFormUrlEncoded().contains("password"))

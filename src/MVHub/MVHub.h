@@ -53,6 +53,8 @@ private:
 	void loadDataFromCM(int debug_level=0);
 	//load data Modellvorhaben SE RedCap and copy it to MVH database
 	void loadDataFromSE();
+	//removes processed samples that are merged by now
+	void removeMergedProcessedSamples();
 	//determine processed samples for cases from NGSD
 	void determineProcessedSamples(int debug_level=0);
 	//add missing HPO terms to SE RedCap and update SE data in MVH database
@@ -80,6 +82,8 @@ private:
 
 	//returns the string contents of a table item
 	QString getString(int r, int c, bool trim=true);
+	//returns CM IDs with eligible status and confirmations for all exports
+	QSet<QString> getCaseManagementIdsFinished();
 
 	//returns a list of causal variants
 	enum VarType

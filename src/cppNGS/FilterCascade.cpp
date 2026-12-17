@@ -671,6 +671,7 @@ const QMap<QString, FilterBase*(*)()>& FilterFactory::getRegistry()
 
 	if (output.isEmpty())
 	{
+		output["Region"] = &createInstance<FilterRegion>;
 		output["Allele frequency"] = &createInstance<FilterAlleleFrequency>;
 		output["Allele frequency (sub-populations)"] = &createInstance<FilterSubpopulationAlleleFrequency>;
 		output["Genes"] = &createInstance<FilterGenes>;
@@ -697,6 +698,7 @@ const QMap<QString, FilterBase*(*)()>& FilterFactory::getRegistry()
 		output["Somatic allele frequency"] = &createInstance<FilterSomaticAlleleFrequency>;
 		output["Tumor zygosity"] = &createInstance<FilterTumorOnlyHomHet>;
 		output["GSvar score/rank"] = &createInstance<FilterGSvarScoreAndRank>;
+		output["aiDIVA score/rank"] = &createInstance<FilterAIDivaScoreAndRank>;
 		output["CNV size"] = &createInstance<FilterCnvSize>;
 		output["CNV regions"] = &createInstance<FilterCnvRegions>;
 		output["CNV copy-number"] = &createInstance<FilterCnvCopyNumber>;
@@ -753,6 +755,39 @@ const QMap<QString, FilterBase*(*)()>& FilterFactory::getRegistry()
 
 /*************************************************** concrete filters for small variants ***************************************************/
 
+FilterRegion::FilterRegion()
+{
+	name_ = "Region";
+	description_ = QStringList() << "Filter based on genomic region.";
+	initParameters({
+					Parameter("region", "Genomic region", ParameterType::STRING, {})
+				   },
+				   {
+					{"region", QByteArray("")}
+				   });
+	checkIsRegistered();
+}
+
+QString FilterRegion::toText() const
+{
+	return name() + " " + getString("region");
+}
+
+void FilterRegion::apply(const VariantList& variants, FilterResult& result) const
+{
+	if (!enabled_) return;
+
+	//check parameters
+	BedLine reg = BedLine::fromString(getString("region"));
+
+	for(int i=0; i<variants.count(); ++i)
+	{
+		if (!result.flags()[i]) continue;
+
+		result.flags()[i] = variants[i].overlapsWith(reg);
+	}
+}
+
 FilterAlleleFrequency::FilterAlleleFrequency()
 {
 	name_ = "Allele frequency";
@@ -800,7 +835,6 @@ void FilterAlleleFrequency::apply(const VariantList& variants, FilterResult& res
 				&& variants[i].annotations()[i_gnomad].toDouble()<=max_af;
 		}
 	}
-
 }
 
 FilterGenes::FilterGenes()
@@ -5073,9 +5107,9 @@ FilterGSvarScoreAndRank::FilterGSvarScoreAndRank()
 {
 	name_ = "GSvar score/rank";
 	type_ = VariantType::SNVS_INDELS;
-	description_ = QStringList() << "Filter based GSvar score/rank.";
+	description_ = QStringList() << "Filter based on GSvar score/rank.";
 	initParameters({
-		Parameter("top", "Show top X rankging variants only.", ParameterType::INT, {{ConstraintType::MIN, "1"}})
+		Parameter("top", "Show top X ranking variants only.", ParameterType::INT, {{ConstraintType::MIN, "1"}})
 	}, {
 		{"top", 10}
 	});
@@ -5099,6 +5133,48 @@ void FilterGSvarScoreAndRank::apply(const VariantList& variants, FilterResult& r
 
 	int top = getInt("top");
 	int i_rank = annotationColumn(variants, "GSvar_rank");
+	for(int i=0; i<variants.count(); ++i)
+	{
+		if(!result.flags()[i]) continue;
+
+		const QByteArray& rank = variants[i].annotations()[i_rank];
+		if(rank.isEmpty() || rank.toInt()>top)
+		{
+			result.flags()[i] = false;
+		}
+	}
+}
+
+FilterAIDivaScoreAndRank::FilterAIDivaScoreAndRank()
+{
+	name_ = "aiDIVA score/rank";
+	type_ = VariantType::SNVS_INDELS;
+	description_ = QStringList() << "Filter based on aiDIVA score/rank.";
+	initParameters({
+		Parameter("top", "Show top X ranking variants only.", ParameterType::INT, {{ConstraintType::MIN, "1"}})
+	}, {
+					   {"top", 10}
+				   });
+
+	checkIsRegistered();
+}
+
+QString FilterAIDivaScoreAndRank::toText() const
+{
+	QString text = name();
+
+	int top = getInt("top");
+	text += " top=" + QString::number(top);
+
+	return text;
+}
+
+void FilterAIDivaScoreAndRank::apply(const VariantList& variants, FilterResult& result) const
+{
+	if (!enabled_) return;
+
+	int top = getInt("top");
+	int i_rank = annotationColumn(variants, "aiDIVA_rank");
 	for(int i=0; i<variants.count(); ++i)
 	{
 		if(!result.flags()[i]) continue;

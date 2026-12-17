@@ -251,6 +251,41 @@ class CPPNGSSHARED_EXPORT BamAlignment
 		void addTag(const QByteArray& tag, char type, const QByteArray& data);
 		//Returns a integer tag. If the tag is not present, 0 is returned.
 		int tagi(const QByteArray& tag) const;
+		//Sets an integer tag. If the tag is already present, its value is replaced.
+		void setTagInt(const QByteArray& tag, int value);
+		//Removes a tag. Nothing happens if the tag is not present.
+		void removeTag(const QByteArray& tag);
+
+		//5mC calls as (zero-based BAM sequence position, ML probability 0-255).
+		//Unreported sites and calls without probabilities are omitted.
+		QVector<QPair<int, int>> methylation5mC() const
+		{
+			QVector<QPair<int, int>> calls;
+			if (!containsTags() || !containsBases()) return calls;
+			if (!bam_aux_get(aln_, "MM") && !bam_aux_get(aln_, "Mm")) return calls;
+			hts_base_mod_state* state = hts_base_mod_state_alloc();
+			if (!state) return calls;
+			if (bam_parse_basemod(aln_, state) == 0)
+			{
+				int count = 0;
+				bam_mods_recorded(state, &count);
+				QVector<hts_base_mod> mods(count);
+				int pos = 0;
+				int found = 0;
+				while (count > 0 && (found = bam_next_basemod(aln_, state, mods.data(), count, &pos)) > 0)
+				{
+					for (int i = 0; i < std::min(found, count); ++i)
+					{
+						const auto& mod = mods[i];
+						if (mod.canonical_base == 'C' && (mod.modified_base == 'm' || mod.modified_base == -27551) && mod.qual >= 0)
+							calls.append({pos, mod.qual});
+					}
+				}
+				if (found < 0) calls.clear();
+			}
+			hts_base_mod_state_free(state);
+			return calls;
+		}
 
 		/**************************** MATE functions ****************************/
 
@@ -357,7 +392,8 @@ class CPPNGSSHARED_EXPORT BamReader
 		BamReader(const QString& bam_file);
         //CRAM Constructor with explicit reference genome
 		//reference genome is mandatory for CRAM support
-        BamReader(const QString& bam_file, QString ref_genome);
+		//'threads' is the number of additional threads used for decompression
+        BamReader(const QString& bam_file, QString ref_genome, int threads=1);
 		//Destructor
 		~BamReader();
 
@@ -448,7 +484,7 @@ class CPPNGSSHARED_EXPORT BamReader
 		//Releases resources held by the iterator (index is not cleared)
 		void clearIterator();
 		void checkChromosomeLengths(const QString& ref_genome);
-        void init(const QString& bam_file, QString ref_genome = QString());
+        void init(const QString& bam_file, QString ref_genome = QString(), int threads = 1);
 
 		//"declared away" methods
 		BamReader(const BamReader&) = delete;

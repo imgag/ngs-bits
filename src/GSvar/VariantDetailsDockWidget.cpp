@@ -341,7 +341,7 @@ void VariantDetailsDockWidget::setAnnotation(QLabel* label, const VariantList& v
 				//determine color
 				QString color = "";
 				if (entry.details.contains("likely pathogenic")) color = "orange";
-				else if (entry.details.contains("pathogenic")) color = "red";
+				else if (entry.details.contains("pathogenic") && !entry.details.contains("conflicting")) color = "red";
 				else if (entry.details.contains("benign")) color = "green";
 
 				QString url = entry.id.startsWith("RCV") ? "https://www.ncbi.nlm.nih.gov/clinvar/" : "https://www.ncbi.nlm.nih.gov/clinvar/variation/";

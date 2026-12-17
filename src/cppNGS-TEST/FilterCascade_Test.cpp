@@ -120,6 +120,24 @@ private:
 
 	/********************************************* Filters for small variants *********************************************/
 
+	TEST_METHOD(FilterRegion_apply)
+	{
+		VariantList vl;
+		vl.load(TESTDATA("data_in/VariantFilter_in.GSvar"));
+
+		FilterResult result(vl.count());
+		FilterRegion filter;
+		filter.setString("region", "chr1:62713224-62740449");
+		filter.apply(vl, result);
+
+		I_EQUAL(result.countPassing(), 12);
+		IS_FALSE(result.flags()[0]);
+		IS_FALSE(result.flags()[1]);
+		IS_TRUE(result.flags()[2]);
+		IS_TRUE(result.flags()[13]);
+		IS_FALSE(result.flags()[14]);
+	}
+
 	TEST_METHOD(FilterAlleleFrequency_apply)
 	{
 		VariantList vl;

@@ -179,6 +179,7 @@ void GSvarHelper::colorGeneItem(QTableWidgetItem* item, const GeneSet& genes)
 	static const GeneSet& imprinting_genes = impritingGenes();
 	static const GeneSet& hi0_genes = hi0Genes();
 	static const GeneSet& pseudogene_genes = genesWithPseudogene();
+	static const GeneSet& episignature_genes = NGSHelper::episignatureGenes();
 
 	QStringList messages;
 
@@ -186,6 +187,12 @@ void GSvarHelper::colorGeneItem(QTableWidgetItem* item, const GeneSet& genes)
 	for (const QByteArray& gene : std::as_const(intersect))
 	{
 		messages << (gene + ": Imprinting gene");
+	}
+
+	intersect = genes.intersect(episignature_genes);
+	for (const QByteArray& gene : std::as_const(intersect))
+	{
+		messages << (gene + ": Epi-signature exists");
 	}
 
 	intersect = genes.intersect(hi0_genes);

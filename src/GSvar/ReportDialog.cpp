@@ -433,8 +433,15 @@ void ReportDialog::validateReportConfig()
 		foreach (int var_id, sv_ids)
 		{
 			//match report variant against variant list
-			BedpeLine sv = db_.structuralVariant(var_id, type, svs_);
-			if (svs_.findMatch(sv, true, false) == -1) missing_svs.append(sv);
+			if (svs_.isValid())
+			{
+				BedpeLine sv = db_.structuralVariant(var_id, type, svs_);
+				if (svs_.findMatch(sv, true, false) == -1) missing_svs.append(sv);
+			}
+			else
+			{
+				missing_svs.append(db_.structuralVariant(var_id, type));
+			}
 		}
 	}
 

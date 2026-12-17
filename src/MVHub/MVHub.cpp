@@ -15,6 +15,7 @@
 #include "AboutDialog.h"
 #include <QClipboard>
 #include <QStandardPaths>
+#include <QSet>
 #include "HttpRequestHandler.h"
 
 MVHub::MVHub(QWidget *parent)
@@ -50,6 +51,7 @@ void MVHub::delayedInitialization()
 	loadDataFromSE();
 	loadConsentData();
 
+	removeMergedProcessedSamples();
 	determineProcessedSamples(0);
 	updateExportStatus();
 
@@ -73,6 +75,31 @@ void MVHub::delayedInitialization()
 	ui_.table->resizeRowsToContents();
 	ui_.table->setColumnWidth(colOf("Netzwerk"), 300);
 	ui_.table->setColumnWidth(colOf("export status"), 250);
+}
+
+QSet<QString> MVHub::getCaseManagementIdsFinished()
+{
+	QSet<QString> output;
+	int c_cm = colOf("CM ID");
+	int c_status = colOf("CM Status");
+	int c_export_status = colOf("export status");
+	int c_export_confirmation = colOf("export confirmation");
+
+	for (int r=0; r<ui_.table->rowCount(); ++r)
+	{
+		QString status = getString(r, c_status);
+		if (status!="Aktiv" && status!="Abgebrochen" && status!="Follow-Up") continue;
+
+		QString exports = getString(r, c_export_status);
+		if (exports.isEmpty()) continue;
+
+		QString confirmations = getString(r, c_export_confirmation);
+		if (exports.contains("GRZ") && !confirmations.contains("GRZ")) continue;
+		if (exports.contains("KDK") && !confirmations.contains("KDK")) continue;
+
+		output.insert(getString(r, c_cm));
+	}
+	return output;
 }
 
 void MVHub::tableContextMenu(QPoint pos)
@@ -99,13 +126,26 @@ void MVHub::tableContextMenu(QPoint pos)
 	a_show_ngsd->setEnabled(rows.count()==1);
 	QAction* a_delete_ps = menu.addAction("Clear processed samples");
 	a_delete_ps->setEnabled(rows.count()>0);
+	QAction* a_set_ps = menu.addAction("Set normal processed sample manually");
+	a_set_ps->setEnabled(rows.count()==1);
+	QAction* a_set_ps_t = menu.addAction("Set tumor processed sample manually");
+	a_set_ps_t->setEnabled(rows.count()==1);
 	menu.addSeparator();
 	QAction* a_export = menu.addAction("Export to GRZ/KDK");
 	a_export->setEnabled(ui_.f_ready_export->isChecked() && rows.count()>0);
+	QAction* a_export_grz = menu.addAction("Export to GRZ only");
+	a_export_grz->setEnabled(a_export->isEnabled());
+	QAction* a_export_kdk = menu.addAction("Export to KDK only");
+	a_export_kdk->setEnabled(a_export->isEnabled());
 	QAction* a_export_history = menu.addAction("Show export history");
 	a_export_history->setEnabled(rows.count()==1);
 	QAction* a_export_failed_email = menu.addAction("Email: export failed");
 	a_export_failed_email->setEnabled(rows.count()==1 && getString(rows.first(), c_export_status).contains("failed"));
+	QAction* a_grz_done = menu.addAction("Set latest GRZ upload from failed to done");
+	a_grz_done->setEnabled(rows.count()==1 && getString(rows.first(), c_export_status).contains("GRZ failed"));
+	QAction* a_kdk_done = menu.addAction("Set latest KDK upload from failed to done");
+	a_kdk_done->setEnabled(rows.count()==1 && getString(rows.first(), c_export_status).contains("KDK failed"));
+	menu.addSeparator();
 	QAction* a_kdk_tan = menu.addAction("Copy KDK TAN");
 	a_kdk_tan->setEnabled(rows.count()==1 && getNetwork(rows.first())==FBREK);
 
@@ -139,6 +179,34 @@ void MVHub::tableContextMenu(QPoint pos)
 				ui_.table->setItem(r, c_ps_t, GUIHelper::createTableItem(""));
 			}
 		}
+	}
+	if (action==a_set_ps || action==a_set_ps_t)
+	{
+		int r = rows.first();
+		bool tumor = action==a_set_ps_t;
+		int c_ps = colOf(tumor ? "PS tumor" : "PS");
+		QString title = tumor ? "Set tumor processed sample" : "Set normal processed sample";
+		bool ok = false;
+		QString ps = QInputDialog::getText(this, title, "Processed sample name:", QLineEdit::Normal, getString(r, c_ps), &ok).trimmed();
+		if (!ok || ps.isEmpty()) return;
+
+		NGSD db;
+		QString ps_id = db.processedSampleId(ps, false);
+		if (ps_id.isEmpty())
+		{
+			QMessageBox::warning(this, title, "Processed sample '" + ps + "' not found in NGSD!");
+			return;
+		}
+		ps = db.processedSampleName(ps_id);
+
+		NGSD mvh_db(true, "mvh");
+		SqlQuery query = mvh_db.getQuery();
+		query.prepare("UPDATE case_data SET " + QString(tumor ? "ps_t" : "ps") + "=:0 WHERE cm_id=:1");
+		query.bindValue(0, ps);
+		query.bindValue(1, getString(r, colOf("CM ID")));
+		query.exec();
+		ui_.table->setItem(r, c_ps, GUIHelper::createTableItem(ps));
+		updateTableFilters();
 	}
 	if (action==a_show_ngsd)
 	{
@@ -200,8 +268,11 @@ void MVHub::tableContextMenu(QPoint pos)
 		QSharedPointer<QDialog> dlg = GUIHelper::createDialog(table, title);
 		dlg->exec();
 	}
-	if (action==a_export)
+	if (action==a_export || action==a_export_grz || action==a_export_kdk)
 	{
+		bool export_grz = action==a_export || action==a_export_grz;
+		bool export_kdk = action==a_export || action==a_export_kdk;
+		QString export_target = export_grz && export_kdk ? "GRZ/KDK" : (export_grz ? "GRZ" : "KDK");
 		try
 		{
 			NGSD mvh_db(true, "mvh");
@@ -214,7 +285,7 @@ void MVHub::tableContextMenu(QPoint pos)
 			{
 				//init
 				QString cm_id = getString(r, c_cm);
-				QString title = "GRZ/KDK export of "+cm_id;
+				QString title = export_target+" export of "+cm_id;
 
 				//get ID
 				QByteArray id = mvh_db.getValue("SELECT id FROM case_data WHERE cm_id='"+cm_id+"'", false).toByteArray().trimmed();
@@ -224,7 +295,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				bool no_seq = getString(r, c_status)=="Abgebrochen" && getString(r, c_seq_type)=="Keine";
 
 				//add GRZ export - if it is not pending/done
-				if (!no_seq)
+				if (export_grz && !no_seq)
 				{
 					int pending_grz = mvh_db.getValue("SELECT count(*) FROM submission_grz WHERE case_id='"+id+"' and status='pending'").toInt();
 					int done_grz = mvh_db.getValue("SELECT count(*) FROM submission_grz WHERE case_id='"+id+"' and status='done'").toInt();
@@ -247,7 +318,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				}
 
 				//add KDK export - if it is not pending/done
-				if (getNetwork(r)==SE)
+				if (export_kdk && getNetwork(r)==SE)
 				{
 					int pending_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='pending'").toInt();
 					int done_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='done'").toInt();
@@ -270,7 +341,7 @@ void MVHub::tableContextMenu(QPoint pos)
 				}
 
 				//add KDK export as done (we just need the TAN)
-				if (getNetwork(r)==FBREK)
+				if (export_kdk && getNetwork(r)==FBREK)
 				{
 					int done_kdk = mvh_db.getValue("SELECT count(*) FROM submission_kdk_se WHERE case_id='"+id+"' and status='done'").toInt();
 					if (done_kdk>0)
@@ -296,6 +367,19 @@ void MVHub::tableContextMenu(QPoint pos)
 	{
 		int r = rows.first();
 		openExportHistory(r);
+	}
+	if (action==a_grz_done || action==a_kdk_done)
+	{
+		int r = rows.first();
+		NGSD mvh_db(true, "mvh");
+		QString table = action==a_grz_done ? "submission_grz" : "submission_kdk_se";
+		SqlQuery query = mvh_db.getQuery();
+		//Update only the latest upload, leaving its status unchanged unless it failed.
+		query.prepare("UPDATE " + table + " SET status=CASE WHEN status='failed' THEN 'done' ELSE status END WHERE case_id=(SELECT id FROM case_data WHERE cm_id=:0) ORDER BY id DESC LIMIT 1");
+		query.bindValue(0, getString(r, colOf("CM ID")));
+		query.exec();
+		updateExportStatus(mvh_db, r);
+		updateTableFilters();
 	}
 	if (action==a_export_failed_email)
 	{
@@ -1153,11 +1237,21 @@ int MVHub::updateHpoTerms(int debug_level)
 				if (hpo_name=="Vitelliform-like macular lesions") hpo_name = "Vitelliform macular lesion"; //renamed
 				if (hpo_name=="Choroideremia") hpo_name = "Chorioretinal scalloped atrophy"; //renamed
 				if (hpo_name=="Hypoplastic left heart") hpo_name = "Hypoplastic left ventricle"; //renamed
+				if (hpo_name=="Abnormal morphology of the choroidal vasculature") hpo_name = "Abnormal choroid morphology"; //obsolete and replaced
+				if (hpo_name=="Abnormality of skin pigmentation") hpo_name = "Abnormal skin pigmentation"; //renamed
+				if (hpo_name=="Elevated circulating amyloid A concentration") hpo_name = "Elevated circulating serum amyloid A concentration"; //renamed
+				if (hpo_name=="Elevated circulating creatine kinase concentration") hpo_name = "Elevated circulating creatine kinase activity"; //renamed
+				if (hpo_name=="Juvenile rheumatoid arthritis") hpo_name = "Juvenile idiopathic arthritis"; //renamed
 
 				//handle terms with accession instead of name (RedCap bug in Ontology handling)
 				if (hpo_name.startsWith("HP:"))
 				{
-					hpo_name = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (hpo_name=="HP:0002438") hpo_name = "HP:0001317"; //obsolete and replaced
+					if (hpo_name=="HP:0007898") hpo_name = "HP:0012231"; //obsolete and replaced
+					if (hpo_name=="HP:0005587") hpo_name = "HP:0001000"; //obsolete and replaced
+
+					QByteArray hpo_name2 = db.getValue("SELECT name FROM hpo_term WHERE hpo_id='"+hpo_name+"'").toByteArray();
+					if (!hpo_name2.isEmpty()) hpo_name = hpo_name2;
 				}
 
 				int hpo_db_id = db.phenotypeIdByName(hpo_name, false);
@@ -1384,6 +1478,55 @@ void MVHub::updateExportStatus(NGSD& mvh_db, int r)
 
 	//add table item
 	ui_.table->setItem(r, c_export_status, GUIHelper::createTableItem(text));
+}
+
+void MVHub::removeMergedProcessedSamples()
+{
+	addOutputHeader("removing merged processed samples", false);
+	int c_cm = colOf("CM ID");
+	QList<int> columns = {colOf("PS"), colOf("PS tumor")};
+	QStringList fields = {"ps", "ps_t"};
+
+	//Collect unique processed sample names (tumor and normal)
+	QSet<QString> names;
+	for (int r=0; r<ui_.table->rowCount(); ++r)
+	{
+		foreach(int c, columns)
+		{
+			QString name = getString(r, c);
+			if (!name.isEmpty()) names.insert(name);
+		}
+	}
+
+	//Look up all merged source samples in one NGSD query
+	NGSD db;
+	QString name_expression = "CONCAT(s.name,'_',LPAD(ps.process_id,2,'0'))";
+	QStringList sample_names = names.values();
+	QStringList placeholders;
+	for (int i=0; i<sample_names.count(); ++i) placeholders << (":" + QString::number(i));
+	SqlQuery query = db.getQuery();
+	query.prepare("SELECT " + name_expression + " FROM merged_processed_samples m JOIN processed_sample ps ON ps.id=m.processed_sample_id JOIN sample s ON s.id=ps.sample_id WHERE " + name_expression + " IN (" + placeholders.join(',') + ")");
+	for (int i=0; i<sample_names.count(); ++i) query.bindValue(i, sample_names[i]);
+	query.exec();
+	QSet<QString> merged;
+	while (query.next()) merged.insert(query.value(0).toString());
+
+	//Clear only the affected assignment, updating the table after the database.
+	NGSD mvh_db(true, "mvh");
+	SqlQuery update = mvh_db.getQuery();
+	for (int r=0; r<ui_.table->rowCount(); ++r)
+	{
+		for (int i=0; i<columns.count(); ++i)
+		{
+			QString name = getString(r, columns[i]);
+			if (!merged.contains(name)) continue;
+
+			QString cm_id = getString(r, c_cm);
+			update.exec("UPDATE case_data SET " + fields[i] + "=NULL WHERE cm_id="+cm_id);
+			ui_.table->setItem(r, columns[i], GUIHelper::createTableItem(""));
+			addOutputLine(cm_id + ": removed merged processed sample " + name);
+		}
+	}
 }
 
 void MVHub::checkForMetaDataErrors()
@@ -1979,8 +2122,16 @@ void MVHub::loadDataFromCM(int debug_level)
 				{
 					QString cm_id = e.text().trimmed();
 					QTableWidgetItem* item = GUIHelper::createTableItem(cm_id);
-					QString id = mvh_db.getValue("SELECT id FROM case_data WHERE cm_id='" + cm_id + "'").toString();
-					item->setToolTip("id: "+id);
+					SqlQuery case_query = mvh_db.getQuery();
+					case_query.prepare("SELECT id, ps, ps_t FROM case_data WHERE cm_id=:0");
+					case_query.bindValue(0, cm_id);
+					case_query.exec();
+					if (case_query.next())
+					{
+						item->setToolTip("id: " + case_query.value(0).toString());
+						ui_.table->setItem(r, colOf("PS"), GUIHelper::createTableItem(case_query.value(1).toString()));
+						ui_.table->setItem(r, colOf("PS tumor"), GUIHelper::createTableItem(case_query.value(2).toString()));
+					}
 					ui_.table->setItem(r, 0, item);
 				}
 				if (tag=="case_id") ui_.table->setItem(r, 1, GUIHelper::createTableItem(e.text().trimmed()));

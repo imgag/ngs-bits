@@ -71,6 +71,31 @@ FileLocation FileLocationProviderRemote::getMethylationCohortImage(QString locus
 	return getOneFileLocationByType(PathType::METHYLATION_COHORT_IMAGE, locus);
 }
 
+FileLocation FileLocationProviderRemote::getMethylationTrackFile() const
+{
+	return getOneFileLocationByType(PathType::METHYLATION_TRACK, "");
+}
+
+FileLocation FileLocationProviderRemote::getMethylationTrackFileHP1() const
+{
+	return getOneFileLocationByType(PathType::METHYLATION_TRACK_HP1, "");
+}
+
+FileLocation FileLocationProviderRemote::getMethylationTrackFileHP2() const
+{
+	return getOneFileLocationByType(PathType::METHYLATION_TRACK_HP2, "");
+}
+
+FileLocation FileLocationProviderRemote::getPhasingTrackFile() const
+{
+	return getOneFileLocationByType(PathType::PHASING_TRACK, "");
+}
+
+FileLocation FileLocationProviderRemote::getEpigenFile() const
+{
+	return getOneFileLocationByType(PathType::EPIGEN, "");
+}
+
 FileLocationList FileLocationProviderRemote::getFileLocationsByType(PathType type, bool return_if_missing) const
 {
 	RequestUrlParams params;
@@ -178,6 +203,11 @@ FileLocationList FileLocationProviderRemote::getBafFiles(bool return_if_missing)
 FileLocationList FileLocationProviderRemote::getMantaEvidenceFiles(bool return_if_missing) const
 {
 	return getFileLocationsByType(PathType::MANTA_EVIDENCE, return_if_missing);
+}
+
+FileLocationList FileLocationProviderRemote::getMRJDEvidenceFiles(bool return_if_missing) const
+{
+	return getFileLocationsByType(PathType::MRJD_EVIDENCE, return_if_missing);
 }
 
 FileLocationList FileLocationProviderRemote::getCircosPlotFiles(bool return_if_missing) const

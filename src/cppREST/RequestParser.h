@@ -4,10 +4,12 @@
 #include "cppREST_global.h"
 #include <QObject>
 #include <QList>
+#include <QRegularExpression>
 #include "HttpRequest.h"
 
 const QString empty_line = "\r\n\r\n";
 const char end_of_line = '\n';
+const QRegularExpression slash_regex(QStringLiteral("/+"));
 
 class CPPRESTSHARED_EXPORT RequestParser : public QObject
 {

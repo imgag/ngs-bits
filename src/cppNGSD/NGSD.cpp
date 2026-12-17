@@ -828,14 +828,6 @@ SampleData NGSD::getSampleData(const QString& sample_id)
 		output.sampling_date = sampling_date.toDate().toString("dd.MM.yyyy");
 	}
 
-	//sample groups
-	SqlQuery group_query = getQuery();
-	group_query.exec("SELECT sg.name, sg.comment FROM sample_group sg, nm_sample_sample_group nm WHERE sg.id=nm.sample_group_id AND nm.sample_id=" + sample_id);
-	while(group_query.next())
-	{
-		output.sample_groups << SampleGroup{ group_query.value(0).toString(), group_query.value(0).toString() };
-	}
-
 	return output;
 }
 
@@ -1382,6 +1374,7 @@ QString NGSD::processedSamplePath(const QString& processed_sample_id, PathType t
 	else if (type==PathType::VCF_CF_DNA) output += ps_name + "_var.vcf";
 	else if (type==PathType::LOWCOV_BED) output += ps_name + "_" + sys_name_short + "_lowcov.bed";
 	else if (type==PathType::MANTA_EVIDENCE) output += "manta_evid/" + ps_name + "_manta_evidence.bam";
+	else if (type==PathType::MRJD_EVIDENCE) output += "mrjd/" + ps_name + "_mrjd_remapping.cram";
 	else if (type==PathType::BAF) output += ps_name + "_bafs.igv";
 	else if (type==PathType::STRUCTURAL_VARIANTS)
 	{
@@ -1427,6 +1420,11 @@ QString NGSD::processedSamplePath(const QString& processed_sample_id, PathType t
 	}
 	else if (type==PathType::METHYLATION) output += ps_name + "_var_methylation.tsv";
 	else if (type==PathType::PARAPHASE_EVIDENCE) output += "paraphase/" + ps_name + ".paraphase.bam";
+	else if (type==PathType::METHYLATION_TRACK) output += ps_name + "_modkit_track.bed.gz";
+	else if (type==PathType::METHYLATION_TRACK_HP1) output += ps_name + "_modkit_track_hp1.bed.gz";
+	else if (type==PathType::METHYLATION_TRACK_HP2) output += ps_name + "_modkit_track_hp2.bed.gz";
+	else if (type==PathType::PHASING_TRACK) output += ps_name + "_phasing_track.bed";
+	else if (type==PathType::EPIGEN) output += ps_name + "_epigen.tsv";
 	else if (type==PathType::SAMPLE_FOLDER)
 	{
 		//nothing to do: output is the sample folder
@@ -3714,6 +3712,93 @@ BedpeLine NGSD::structuralVariant(int sv_id, StructuralVariantType type, const B
 	return sv;
 }
 
+BedpeLine NGSD::structuralVariant(int sv_id, StructuralVariantType type)
+{
+	BedpeLine sv;
+
+	// get DEL, DUP or INV
+	if (type == StructuralVariantType::DEL || type == StructuralVariantType::DUP || type == StructuralVariantType::INV)
+	{
+		// define pos varaibles
+		Chromosome chr1, chr2;
+		int start1, start2, end1, end2;
+
+		// get correct sv table
+		QByteArray table;
+		switch (type)
+		{
+			case StructuralVariantType::DEL:
+				table = "sv_deletion";
+				break;
+			case StructuralVariantType::DUP:
+				table = "sv_duplication";
+				break;
+			case StructuralVariantType::INV:
+				table = "sv_inversion";
+				break;
+			default:
+				THROW(FileParseException, "Invalid structural variant type!");
+				break;
+		}
+
+		// get SV from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `" + table + "` WHERE id=" + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table '" + table + "'!" );
+		query.next();
+		chr1 = Chromosome(query.value("chr").toByteArray());
+		chr2 = Chromosome(query.value("chr").toByteArray());
+		start1 = query.value("start_min").toInt();
+		end1 = query.value("start_max").toInt();
+		start2 = query.value("end_min").toInt();
+		end2 = query.value("end_max").toInt();
+
+		// create SV
+		sv = BedpeLine(chr1, start1, end1, chr2, start2, end2, type, QByteArrayList());
+	}
+	else if (type == StructuralVariantType::INS)
+	{
+		// get INS from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `sv_insertion` WHERE id = " + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table 'sv_insertion'!" );
+		query.next();
+		Chromosome chr = Chromosome(query.value("chr").toByteArray());
+		int pos = query.value("pos").toInt();
+		int pos_upper = pos + query.value("ci_upper").toInt();
+
+		// create SV
+		sv = BedpeLine(chr, pos, pos_upper, chr, pos, pos, type, QByteArrayList());
+	}
+	else if (type == StructuralVariantType::BND)
+	{
+		// define pos varaibles
+		Chromosome chr1, chr2;
+		int start1, start2, end1, end2;
+
+		// get SV from the NGSD
+		SqlQuery query = getQuery();
+		query.exec("SELECT * FROM `sv_translocation` WHERE id = " + QByteArray::number(sv_id));
+		if (query.size() == 0 ) THROW(DatabaseException, "SV with id '" + QString::number(sv_id) + "' not found in table 'sv_translocation'!" );
+		query.next();
+		chr1 = Chromosome(query.value("chr1").toByteArray());
+		chr2 = Chromosome(query.value("chr2").toByteArray());
+		start1 = query.value("start1").toInt();
+		end1 = query.value("end1").toInt();
+		start2 = query.value("start2").toInt();
+		end2 = query.value("end2").toInt();
+
+		// create SV
+		sv = BedpeLine(chr1, start1, end1, chr2, start2, end2, type, QByteArrayList());
+	}
+	else
+	{
+		THROW(ArgumentException, "Invalid structural variant type!");
+	}
+
+	return sv;
+}
+
 QString NGSD::svTableName(StructuralVariantType type)
 {
 	switch (type)
@@ -5243,6 +5328,7 @@ bool NGSD::deleteAnalysis(int job_id)
 QString NGSD::analysisJobFolder(int job_id)
 {
 	AnalysisJob job = analysisInfo(job_id, true);
+	if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
 
 	//project path
 	QString output = processedSamplePath(processedSampleId(job.samples[0].name), PathType::SAMPLE_FOLDER) + QDir::separator() + ".." + QDir::separator();
@@ -5328,6 +5414,7 @@ FileInfo NGSD::analysisJobLatestLogInfo(int job_id)
 QString NGSD::analysisJobGSvarFile(int job_id)
 {
 	AnalysisJob job = analysisInfo(job_id);
+	if (job.samples.isEmpty()) THROW(DatabaseException, "Analysis job with id '" + QString::number(job_id) + "' has no samples!");
 
 	//path
 	QString output = analysisJobFolder(job_id);
@@ -6559,7 +6646,7 @@ GeneSet NGSD::phenotypeToGenesbySourceAndEvidence(int id, QSet<PhenotypeSource> 
 			restricted_relations = true;
 		}
 
-		if (allowed_evidences.size() > 0 && allowed_evidences.count() < Phenotype::allEvidenceValues(false).count())
+		if (allowed_evidences.size() > 0 && allowed_evidences.count() < Phenotype::allEvidenceValues().count())
 		{
 			query += " and (";
 
