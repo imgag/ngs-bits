@@ -32,6 +32,7 @@ public:
 		//optional
 		addFlag("test", "Test mode: uses the test NGSD");
 
+		changeLog(2026, 12, 17, "Added support for lrGS.");
 		changeLog(2026,  3, 12, "Updated schema to version 2.2.0.");
 		changeLog(2025,  2,  7, "Added option to combine analyses.");
 		changeLog(2025,  2,  5, "Added option to read files from sample folder.");
@@ -86,43 +87,46 @@ public:
 		if (sys_type=="WES") return "short-read sequencing";
 		if (sys_type=="RNA") return "short-read sequencing";
 
-		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in CV conversion!");
+		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in experiment description CV conversion!");
 	}
 
 	QString systemTypeToExperimentType(QString sys_type)
 	{
-		if (sys_type=="WGS") return "WGS";
+		if (sys_type=="lrGS") return "lrGS";
 		if (sys_type=="WES") return "WXS";
 		if (sys_type=="RNA") return "Total RNA";
 		if (sys_type=="cfDNA") return "cfDNA";
 		if (sys_type=="cfDNA (patient-specific)") return "cfDNA";
 
-		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in CV conversion!");
+		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in experiment type CV conversion!");
 	}
 
 	QString systemTypeToLibraryType(QString sys_type)
 	{
-		if (sys_type=="WGS") return "WGS";
+		if (sys_type=="WGS" || sys_type=="lrGS") return "WGS";
 		if (sys_type=="WES") return "WXS";
 		if (sys_type=="RNA") return "TOTAL_RNA";
 		if (sys_type=="cfDNA") return "OTHER";
 		if (sys_type=="cfDNA (patient-specific)") return "OTHER";
 
-		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in CV conversion!");
+		THROW(NotImplementedException, "Unhandled system type '" + sys_type + "' in library type CV conversion!");
 	}
 
 	QString deviceTypeToSequencingInstrument(QString device_type)
 	{
-		if (device_type=="NextSeq500") return "NEXTSEQ_500";
+		if (device_type=="PromethION") return "PROMETHION";
+		if (device_type=="NextSeq500") return "ILLUMINA_NEXTSEQ_500";
 		if (device_type=="NovaSeq6000") return "ILLUMINA_NOVASEQ_6000";
 		if (device_type=="NovaSeqXPlus") return "ILLUMINA_NOVASEQ_X";
 		if (device_type=="MGI-2000") return "MGISEQ-2000RS";
 
-		THROW(NotImplementedException, "Unhandled device type '" + device_type + "' in CV conversion!");
+		THROW(NotImplementedException, "Unhandled device type '" + device_type + "' in sequencing instrument CV conversion!");
 	}
 
 	QString flowcellTypeToflowcellType(QString flowcell_type)
 	{
+		
+		if (flowcell_type=="PromethION FLO-PRO114M") return "PROMETHION";
 		if (flowcell_type=="Illumina NovaSeq S2") return "ILLUMINA_NOVA_SEQ_S2";
 		if (flowcell_type=="Illumina NovaSeq S4") return "ILLUMINA_NOVA_SEQ_S4";
 		if (flowcell_type=="Illumina NovaSeqX 10B") return "ILLUMINA_NOVA_SEQ_XPLUS_10B";
@@ -131,7 +135,7 @@ public:
 		if (flowcell_type=="Illumina NovaSeq SP") return "OTHER";
 		if (flowcell_type=="n/a") return "OTHER";
 
-		THROW(NotImplementedException, "Unhandled flowcell type '" + flowcell_type + "' in CV conversion!");
+		THROW(NotImplementedException, "Unhandled flowcell type '" + flowcell_type + "' in flowcell type CV conversion!");
 	}
 
 	QString sampleTypeToSampleType(QString sample_type, bool is_ffpe)
@@ -144,7 +148,7 @@ public:
 		if (is_ffpe && (sample_type=="DNA" || sample_type=="DNA (amplicon)" || sample_type=="DNA (native)")) return "FFPE_DNA";
 		if (is_ffpe && sample_type=="RNA") return "FFPE_TOTAL_RNA";
 
-		THROW(NotImplementedException, "Unhandled sample type '" + sample_type + "' " + (is_ffpe ? "(FFPE)" : "") + " in CV conversion!");
+		THROW(NotImplementedException, "Unhandled sample type '" + sample_type + "' " + (is_ffpe ? "(FFPE)" : "") + " in sample type CV conversion!");
 	}
 
 	QString diseaseStatusToCaseControl(QString disease_status)

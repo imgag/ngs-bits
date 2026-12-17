@@ -31,5 +31,6 @@ SOURCES += \
         FileLocationProvider_Test.cpp \
         FileLocation_Test.cpp \
         GenLabDB_Test.cpp \
+        LoginManager_Test.cpp \
         ReportConfiguration_Test.cpp \
         main.cpp

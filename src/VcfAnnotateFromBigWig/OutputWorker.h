@@ -1,28 +1,20 @@
 #ifndef OUTPUTWORKER_H
 #define OUTPUTWORKER_H
 
-#include <QFile>
 #include <QRunnable>
-#include <QSharedPointer>
+#include <QString>
 #include "Auxilary.h"
 
-
 class OutputWorker
-		: public QRunnable
+	: public QRunnable
 {
 public:
-	OutputWorker(QList<AnalysisJob>& job_pool, QString output_filename);
-	void run();
-	void terminate()
-	{
-		terminate_ = true;
-	}
+	OutputWorker(AnalysisQueue& queue, const QString& output_filename);
+	void run() override;
 
-protected:
-	bool terminate_;
-	QList<AnalysisJob>& job_pool_;
-	QSharedPointer<QFile> out_p_;
-	int write_chunk_;
+private:
+	AnalysisQueue& queue_;
+	const QString output_filename_;
 };
 
 #endif // OUTPUTWORKER_H

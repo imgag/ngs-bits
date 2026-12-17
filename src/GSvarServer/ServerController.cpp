@@ -1,4 +1,5 @@
 #include "ServerController.h"
+#include "LlmCredentials.h"
 #include "PipelineSettings.h"
 #include <QUrl>
 #include <QProcess>
@@ -1582,6 +1583,37 @@ HttpResponse ServerController::getGenlabCredentials(const HttpRequest& request)
 	response_data.content_type = request.getContentType();
 	response_data.is_downloadable = false;
 	return HttpResponse(response_data, json_doc.toJson());
+}
+
+HttpResponse ServerController::getLlmCredentials(const HttpRequest& request)
+{
+	const QString token = EndpointManager::getTokenIfAvailable(request);
+	const Session session = SessionManager::getSessionBySecureToken(token);
+	const auto& form = request.getFormUrlEncoded();
+	if (!SessionManager::isValidSession(token) || session.is_for_db_only ||
+		session.random_secret.isEmpty() || form.value("secret") != session.random_secret)
+	{
+		return HttpResponse(ResponseStatus::FORBIDDEN, ContentType::APPLICATION_JSON, "You are not allowed to access this information");
+	}
+
+	const QString llm_name = QUrl::fromPercentEncoding(form.value("llm_name").toUtf8().replace('+', ' ')).trimmed();
+	if (llm_name.isEmpty())
+	{
+		return HttpResponse(ResponseStatus::BAD_REQUEST, ContentType::APPLICATION_JSON, "An LLM name is required");
+	}
+
+	const QByteArray body = LlmCredentials::jsonByName(llm_name);
+	if (body.isEmpty())
+	{
+		return HttpResponse(ResponseStatus::NOT_FOUND, ContentType::APPLICATION_JSON, "No unique LLM configuration found for this name");
+	}
+
+	BasicResponseData response_data;
+	response_data.length = body.size();
+	response_data.content_type = ContentType::APPLICATION_JSON;
+	HttpResponse response(response_data, body);
+	response.setHeaders("Cache-Control: no-store\r\n" + response.getHeaders());
+	return response;
 }
 
 HttpResponse ServerController::performLogout(const HttpRequest& request)

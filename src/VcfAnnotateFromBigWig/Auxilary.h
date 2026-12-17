@@ -2,35 +2,38 @@
 #define AUXILARY_H
 
 #include <QByteArray>
-#include <QString>
 #include <QList>
+#include <QMap>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QQueue>
+#include <QString>
+#include <QWaitCondition>
 
-//Analysis status
-enum AnalysisStatus
-{
-	TO_BE_PROCESSED,
-	TO_BE_WRITTEN,
-	ERROR,
-	DONE
-};
-
-//Analysis data for worker thread
 struct AnalysisJob
 {
 	QList<QByteArray> current_chunk;
 	QList<QByteArray> current_chunk_processed;
-	QString error_message;
-
-	//id used to keep the vcf file in order
 	int chunk_id = 0;
-	AnalysisStatus status = DONE;
+};
 
-	void clear()
+// Each chunk is owned by one thread at a time.
+struct AnalysisQueue
+{
+	QMutex mutex;                     // Protects shared queue state.
+	QWaitCondition changed;           // Signals queue state changes to waiting threads.
+	QQueue<AnalysisJob> pending;      // Chunks waiting for a worker.
+	QMap<int, AnalysisJob> completed; // Processed chunks keyed by ID for writing in input order.
+	int chunks_in_progress = 0;       // Counts queued, processing, and unwritten chunks.
+	bool input_done = false;          // True when no more chunks will be queued.
+	QString error;                    // Empty until the first error.
+
+	// Record the first error and wake all waiting threads so they can stop.
+	void fail(const QString& message)
 	{
-		current_chunk.clear();
-		current_chunk_processed.clear();
-		error_message.clear();
-		status = DONE;
+		QMutexLocker locker(&mutex);
+		if (error.isEmpty()) error = message.isEmpty() ? "VCF annotation failed" : message;
+		changed.wakeAll();
 	}
 };
 

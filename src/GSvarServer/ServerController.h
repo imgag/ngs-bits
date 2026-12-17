@@ -77,6 +77,9 @@ public:
 	static HttpResponse getNgsdCredentials(const HttpRequest& request);
 	/// Requests Genlab database credentials for the GSvar application
 	static HttpResponse getGenlabCredentials(const HttpRequest& request);
+	/// Requests LLM credentials for the GSvar application
+	static HttpResponse getLlmCredentials(const HttpRequest& request);
+
 	/// Destoroys the user's session and invalidates the token
 	static HttpResponse performLogout(const HttpRequest& request);
 	/// Streams processing system regions file
