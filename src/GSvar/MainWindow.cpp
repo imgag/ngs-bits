@@ -2397,7 +2397,7 @@ bool MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool
 			file = analysis_info_list[index].analysis_file;
 		}
 
-		loadFile(file);		
+		loadFile(file);
 		return true;
 	}
 	catch (Exception& e)
@@ -6914,7 +6914,7 @@ void MainWindow::variantRanking()
 	if (filename_.isEmpty()) return;
 	if (!LoginManager::active()) return;
 
-	//determine title
+	//init
 	QByteArray algorithm = sender()->objectName().toUtf8();
 	QString title = "Ranking variants with algorithm '" + algorithm + "'";
 	NGSD db;
@@ -6949,12 +6949,6 @@ void MainWindow::variantRanking()
 		VariantScores::annotate(variants_, result, true);
 		ui_.filters->reset(true);
 		ui_.filters->setFilter("GSvar score/rank");
-
-		//show warnings
-		if (result.warnings.count()>0)
-		{
-			QMessageBox::warning(this, title, "Please note the following warnings:\n" + result.warnings.join("\n"));
-		}
 	}
 	catch(Exception& e)
 	{
