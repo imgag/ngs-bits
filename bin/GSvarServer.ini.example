@@ -54,30 +54,13 @@ socket_encryption_timeout = 10
 
 ###################### LLM credentials ######################
 
-#For multiple models, repeat all four settings with a numbered prefix such as llm_frontier1_ or llm_local2_. Each _model value 
-#must be unique across local and frontier models. Pass this value as llm_name. Set host, port (1-65535) and model. The 
-#API key may be empty for services without authentication. Frontier LLM models are the models like ChatGTP, Claude, etc. for
-#prompts that contain no patient information
+#frontier LLM model like ChatGTP, Claude, etc. for prompts that contain no patient information.
 llm_frontier_host = 
 llm_frontier_port = 
 llm_frontier_model = 
 llm_frontier_api_key = 
 
-#local LLM model without internet access for prompts that contain patient information
-llm_local_host = 
-llm_local_port = 
-llm_local_model = 
-llm_local_api_key = 
-
-###################### LLM credentials ######################
-
-#frontier LLM model like ChatGTP, Claude, etc. for prompts that contain no patient information
-llm_frontier_host = 
-llm_frontier_port = 
-llm_frontier_model = 
-llm_frontier_api_key = 
-
-#local LLM model without internet access for prompts that contain patient information
+#local LLM model without internet access for prompts that contain patient information.
 llm_local_host = 
 llm_local_port = 
 llm_local_model = 
