@@ -5,7 +5,8 @@
 #include <QString>
 
 #include "Transcript.h"
-#include <QHash>
+#include "ChromosomalIndex.h"
+#include "MaxEntScan.h"
 
 //Tool parameters
 struct Parameters
@@ -28,34 +29,29 @@ struct AnalysisJob
 {
 	int index; //job index [0-prefetch] used to identify jobs in slots
 	int chunk_nr = -1; //chunk number used to write chunks in input order
-	QList<QByteArray> lines;
-
-    void clear()
-    {
-		chunk_nr = -1;
-		lines.clear();
-    }
+	QByteArrayList lines;
+	QByteArray output;
 };
 
-//Meta data: annotation file, column names (in and out), etc.
+// The index refers to the sorted list, so keep both alive for all workers.
 struct MetaData
 {
+	Q_DISABLE_COPY(MetaData)
+
 	const QString reference;
 	const TranscriptList transcripts;
-	const QHash<QByteArray,float> score5_rest_;
-	const QHash<int,QHash<int,float>> score3_rest_;
+	const ChromosomalIndex<TranscriptList> transcript_index;
+	const MaxEntScan scores;
 	const QByteArrayList annotation_header_lines;
 
-	MetaData(const QString reference, const TranscriptList transcripts, QHash<QByteArray,float> score5_rest_, QHash<int,QHash<int,float>> score3_rest_, QByteArrayList annotation_header_lines)
+	MetaData(const QString& reference, const TranscriptList& transcripts, const MaxEntScan& scores, const QByteArrayList& annotation_header_lines)
 		: reference(reference)
 		, transcripts(transcripts)
-		, score5_rest_(score5_rest_)
-		, score3_rest_(score3_rest_)
+		, transcript_index(this->transcripts)
+		, scores(scores)
 		, annotation_header_lines(annotation_header_lines)
 	{
 	}
 };
 
 #endif // AUXILARY_H
-
-

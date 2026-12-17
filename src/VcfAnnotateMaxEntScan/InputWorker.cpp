@@ -18,33 +18,22 @@ InputWorker::~InputWorker()
 
 void InputWorker::run()
 {
-	//static data shared between input workers
-	static int current_chunk = 0;
-	static bool reading_done = false;
-
 	try
 	{
-		job_.clear();
-		job_.lines.reserve(params_.block_size);
-
-		//reading input is done
-		if (reading_done) return;
-
-		//check if reading input is done
+		// Each job signals inputDone once, when it has no more data to process.
 		if (in_stream_->atEnd())
 		{
-			reading_done = true;
 			emit inputDone(job_.index);
 			return;
 		}
 
-		//init job
-		job_.chunk_nr = current_chunk++;
-
-		//read lines
-		while(!in_stream_->atEnd() && job_.lines.count() < params_.block_size)
+		job_.lines.reserve(params_.block_size);
+		while (job_.lines.size()<params_.block_size && !in_stream_->atEnd())
 		{
-			job_.lines.append(in_stream_->readLine());
+			QByteArray line = in_stream_->readLine();
+			// QFile::readLine may leave a large buffer attached to each short line.
+			line.squeeze();
+			job_.lines.append(std::move(line));
 		}
 
 		emit done(job_.index);

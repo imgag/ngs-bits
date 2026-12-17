@@ -9,12 +9,14 @@ RESOURCES += \
     resources.qrc
 
 SOURCES += main.cpp \
+    MaxEntScan.cpp \
     ChunkProcessor.cpp \
     OutputWorker.cpp \
     ThreadCoordinator.cpp \
     InputWorker.cpp
 
 HEADERS += \
+    MaxEntScan.h \
     Auxilary.h \
     ChunkProcessor.h \
     OutputWorker.h \

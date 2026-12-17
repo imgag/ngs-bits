@@ -3,7 +3,16 @@
 TEST_CLASS(VcfAnnotateMaxEntScan_Test)
 {
 private:
-	
+	TEST_METHOD(overlapping_transcripts)
+	{
+		// Two plus-strand transcripts flank a minus-strand transcript in output order.
+		QString args = "-ref " + TESTDATA("../cppNGS-TEST/data_in/example.fa") + " -in " + TESTDATA("data_in/VcfAnnotateMaxEntScan_in3.vcf") + " -gff " + TESTDATA("data_in/VcfAnnotateMaxEntScan_transcripts_3.gff3");
+		EXECUTE("VcfAnnotateMaxEntScan", args + " -swa -threads 3 -prefetch 3 -block_size 1 -out out/VcfAnnotateMaxEntScan_out3.vcf");
+		COMPARE_FILES("out/VcfAnnotateMaxEntScan_out3.vcf", TESTDATA("data_out/VcfAnnotateMaxEntScan_out3.vcf"));
+		EXECUTE("VcfAnnotateMaxEntScan", args + " -out out/VcfAnnotateMaxEntScan_out4.vcf");
+		COMPARE_FILES("out/VcfAnnotateMaxEntScan_out4.vcf", TESTDATA("data_out/VcfAnnotateMaxEntScan_out4.vcf"));
+	}
+
 	TEST_METHOD(with_tags_decimals_minscore)
 	{
 		SKIP_IF_NO_HG38_GENOME();
