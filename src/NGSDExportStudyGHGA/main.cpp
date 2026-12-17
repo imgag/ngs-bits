@@ -32,7 +32,7 @@ public:
 		//optional
 		addFlag("test", "Test mode: uses the test NGSD");
 
-		changeLog(2026, 12, 17, "Added support for lrGS.");
+		changeLog(2026, 12, 17, "Added support for PromethION.");
 		changeLog(2026,  3, 12, "Updated schema to version 2.2.0.");
 		changeLog(2025,  2,  7, "Added option to combine analyses.");
 		changeLog(2025,  2,  5, "Added option to read files from sample folder.");
@@ -93,6 +93,7 @@ public:
 	QString systemTypeToExperimentType(QString sys_type)
 	{
 		if (sys_type=="lrGS") return "lrGS";
+		if (sys_type=="WGS") return "WGS";
 		if (sys_type=="WES") return "WXS";
 		if (sys_type=="RNA") return "Total RNA";
 		if (sys_type=="cfDNA") return "cfDNA";
@@ -115,7 +116,7 @@ public:
 	QString deviceTypeToSequencingInstrument(QString device_type)
 	{
 		if (device_type=="PromethION") return "PROMETHION";
-		if (device_type=="NextSeq500") return "ILLUMINA_NEXTSEQ_500";
+		if (device_type=="NextSeq500") return "NEXTSEQ_500";
 		if (device_type=="NovaSeq6000") return "ILLUMINA_NOVASEQ_6000";
 		if (device_type=="NovaSeqXPlus") return "ILLUMINA_NOVASEQ_X";
 		if (device_type=="MGI-2000") return "MGISEQ-2000RS";
