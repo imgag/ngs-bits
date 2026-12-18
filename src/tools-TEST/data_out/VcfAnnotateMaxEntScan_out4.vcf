@@ -1,0 +1,17 @@
+##fileformat=VCFv4.2
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##INFO=<ID=MES,Number=1,Type=String,Description="The MaxEntScan scores. FORMAT: A | separated list of maxentscan_ref&maxentscan_alt&transcript_name items.">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	SAMPLE
+chr14	98	.	GTCGC	G	.	.	.	GT	0/1
+chr14	201	.	t	a	.	.	MES=-20.06&-19.74&T1|-31.47&-31.32&T2|-20.06&-19.74&T3	GT	0/1
+chr14	215	.	A	C	.	.	MES=-31.47&-32.59&T2	GT	0/1
+chr14	280	.	G	GTTTGGC	.	.	.	GT	0/1
+chr14	338	.	C	A	.	.	DP=123;MES=-18.22&-10.18&T1|-30.49&-22.84&T2|-18.22&-10.18&T3	GT	0/1
+chr14	355	.	TCC	GTA	.	.	.	GT	0/1
+chr14	360	.	G	C,T	.	.	.	GT	0/1
+chr14	400	.	T	<DEL>	.	.	.	GT	0/1
+chr14	650	.	G	A	.	.	.	GT	0/1
+chr14	660	.	C	A	.	.	.	GT	0/1
+chr14	666	.	N	G	.	.	.	GT	0/1
+chr14	850	.	G	A	.	.	.	GT	0/1

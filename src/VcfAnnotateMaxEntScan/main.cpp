@@ -45,6 +45,7 @@ public:
 		addInfile("ref", "Reference genome FASTA file. If unset 'reference_genome' from the 'settings.ini' file is used.", true);
 		addFlag("debug", "Enables debug output (use only with one thread).");
 
+		changeLog(2026, 12, 17, "Faster native and sliding window annotation.");
 		changeLog(2025,  3, 20, "Fixed bug in SWA alternative sequence generation and using 'min_score' for comp scores as well.");
 		changeLog(2023,  9, 26, "Added several parameters to make output more configurable.");
 		changeLog(2023,  9, 18, "first version");
@@ -84,8 +85,7 @@ public:
 
         // read in matrices
 		timer.start();
-		QHash<QByteArray,float> score5_rest_ = read_matrix_5prime(":/resources/score5_matrix.tsv");
-        QHash<int,QHash<int,float>> score3_rest_ = read_matrix_3prime(":/resources/score3_matrix.tsv");
+		MaxEntScan scores;
         out << "Parsing matrices from resources took: " << Helper::elapsedTime(timer) << Qt::endl;
 
 		// parse GFF file
@@ -109,7 +109,7 @@ public:
 
 		//set up meta data
 		timer.start();
-		MetaData meta(ref_file, gff_file.transcripts, score5_rest_, score3_rest_, annotation_header_lines);
+		QSharedPointer<const MetaData> meta = QSharedPointer<MetaData>::create(ref_file, gff_file.transcripts, scores, annotation_header_lines);
 		out << "Input file: \t" << params.in << "\n";
 		out << "Output file: \t" << params.out << "\n";
 		out << "Threads: \t" << params.threads << "\n";
@@ -120,52 +120,6 @@ public:
 		ThreadCoordinator* coordinator = new ThreadCoordinator(this, params, meta);
 		connect(coordinator, SIGNAL(finished()), QCoreApplication::instance(), SLOT(quit()));
     }
-
-private:
-
-	QHash<QByteArray,float> read_matrix_5prime(const QByteArray& path)
-	{
-        QHash<QByteArray,float> result;
-        QStringList lines = Helper::loadTextFile(path, true, '#', true);
-        foreach(const QString& line, lines){
-            QByteArrayList parts = line.toUtf8().split('\t');
-            if (parts.count()==2){
-                QByteArray sequence = parts[0];
-                float score = parts[1].toFloat();
-                result.insert(sequence, score);
-            }
-        }
-        return result;
-    }
-
-	QHash<int,QHash<int,float>> read_matrix_3prime(const QByteArray& path)
-	{
-        QHash<int,QHash<int,float>> result;
-        QHash<int,float> current_inner;
-        QStringList lines = Helper::loadTextFile(path, true, '#', true);
-        int last_index = -1;
-
-        foreach(const QString& line, lines){
-            QByteArrayList parts = line.toUtf8().split('\t');
-            
-            if (parts.count()==3){
-                int index = parts[0].toInt();
-                int sequence_hash = parts[1].toInt();
-                float score = parts[2].toFloat();
-                if (last_index != index) {
-                    result.insert(last_index, current_inner);
-                    current_inner = {{sequence_hash, score}};
-                } else {
-                    current_inner.insert(sequence_hash, score);
-                }
-
-                last_index = index;
-            }
-        }
-        result.insert(last_index, current_inner);
-        return result;
-    }
-
 };
 
 #include "main.moc"

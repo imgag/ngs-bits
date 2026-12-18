@@ -1,0 +1,16 @@
+##fileformat=VCFv4.2
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	SAMPLE
+chr14	98	.	GTCGC	G	.	.	.	GT	0/1
+chr14	201	.	t	a	.	.	.	GT	0/1
+chr14	215	.	A	C	.	.	.	GT	0/1
+chr14	280	.	G	GTTTGGC	.	.	.	GT	0/1
+chr14	338	.	C	A	.	.	DP=123	GT	0/1
+chr14	355	.	TCC	GTA	.	.	.	GT	0/1
+chr14	360	.	G	C,T	.	.	.	GT	0/1
+chr14	400	.	T	<DEL>	.	.	.	GT	0/1
+chr14	650	.	G	A	.	.	.	GT	0/1
+chr14	660	.	C	A	.	.	.	GT	0/1
+chr14	666	.	N	G	.	.	.	GT	0/1
+chr14	850	.	G	A	.	.	.	GT	0/1

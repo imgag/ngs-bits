@@ -3,7 +3,7 @@
 
 #include <QObject>
 #include <QThreadPool>
-#include <QTimer>
+#include <QHash>
 #include <QFile>
 #include <QSharedPointer>
 #include "Auxilary.h"
@@ -15,7 +15,7 @@ class ThreadCoordinator
 {
 	Q_OBJECT
 public:
-	ThreadCoordinator(QObject* parent, Parameters params, MetaData meta);
+	ThreadCoordinator(QObject* parent, const Parameters& params, const QSharedPointer<const MetaData>& meta);
 	~ThreadCoordinator();
 
 signals:
@@ -27,14 +27,11 @@ public slots:
 	void write(int i);
 	void error(int i, QString message);
 
-	//slot that notifies this class if all input data was read
 	void inputDone(int i);
-	//slot that checks if the processing is done
-	void checkDone();
 
 private:
 	Parameters params_;
-	MetaData meta_;
+	QSharedPointer<const MetaData> meta_;
 	QSharedPointer<VersatileFile> in_stream_;
 	QSharedPointer<QFile> out_stream_;
 	QList<AnalysisJob> job_pool_;
@@ -42,8 +39,10 @@ private:
 	QThreadPool thread_pool_annotate_;
 	QThreadPool thread_pool_write_;
 
-	bool input_done_ = false;
-	QTimer timer_done_;
+	int next_chunk_ = 0;
+	int next_write_ = 0;
+	QHash<int, int> ready_to_write_; // chunk number to job index
+	int finished_jobs_ = 0;
 };
 
 #endif // THREADCOORDINATOR_H

@@ -17,25 +17,13 @@ OutputWorker::~OutputWorker()
 
 void OutputWorker::run()
 {
-	//static variables shared between output workers
-	static int write_chunk = 0;
-
 	try
 	{
-		if (job_.chunk_nr!=write_chunk)
+		if (out_stream_->write(job_.output)!=job_.output.size())
 		{
-			emit retry(job_.index);
-			return;
+			THROW(FileAccessException, "Could not write output: " + out_stream_->errorString());
 		}
-
-		foreach(const QByteArray& line, job_.lines)
-		{
-			int bytes_written = out_stream_->write(line);
-			if (bytes_written==-1) THROW(FileAccessException, "Could not write output: " +  out_stream_->errorString());
-		}
-		++write_chunk;
-
-
+		job_.output.clear();
 		emit done(job_.index);
 	}
 	catch(Exception& e)

@@ -2,7 +2,6 @@
 
 #include "Exceptions.h"
 #include "Transcript.h"
-#include <QDebug>
 
 ChunkProcessor::ChunkProcessor(AnalysisJob& job, const MetaData& meta, const Parameters& params)
 	: QObject()
@@ -10,7 +9,6 @@ ChunkProcessor::ChunkProcessor(AnalysisJob& job, const MetaData& meta, const Par
 	, job_(job)
 	, meta_(meta)
 	, params_(params)
-	, reference_(meta.reference)
 {
     if (params_.debug) QTextStream(stdout) << "ChunkProcessor(): " << job_.index << Qt::endl;
 }
@@ -20,47 +18,28 @@ ChunkProcessor::~ChunkProcessor()
     if (params_.debug) QTextStream(stdout) << "~ChunkProcessor(): " << job_.index << Qt::endl;
 }
 
-// utility functions
-int ChunkProcessor::hashseq(const QByteArray& sequence)
-{
-	QList<int> pow_four{1,4,16,64,256,1024,4096,16384};
-    int result = 0;
-    int seqlength = sequence.length();
-	for (int i = 0; i<seqlength; i++)
-	{
-        result += base_to_int(sequence[i]) * pow_four[seqlength - i - 1];
-    }
-    return result;
-}
-
-int ChunkProcessor::base_to_int(char base)
-{
-	switch(base)
-	{
-		case 'A':
-			return 0;
-		case 'C':
-			return 1;
-		case 'G':
-			return 2;
-		case 'T':
-			return 3;
-		default:
-			THROW(Exception, QString("Unknown base encountered: ") + base);
-	}
-}
-
-
 bool ChunkProcessor::get_seqs(const Variant& variant, int slice_start, int length, bool is_minus_strand, Sequence& ref_seq, Sequence& alt_seq)
 {
-	//get ref sequence
-    ref_seq = reference_.seq(variant.chr(), slice_start, length + variant.ref().size() - 1);
+	const int slice_length = length + variant.ref().size() - 1;
+	if (ref_chr_!=variant.chr() || slice_start<ref_start_ || slice_start-ref_start_+slice_length>ref_context_.size())
+	{
+		// The annotation pool is dedicated to this reference. Each thread reuses
+		// its own seekable FASTA handle across chunks.
+		thread_local FastaFileIndex reference(meta_.reference);
+		// The acceptor context contains every native and SWA window for this variant.
+		const int flank = MaxEntScan::windowSize(MaxEntScan::ACCEPTOR) - 1;
+		ref_chr_ = variant.chr();
+		ref_start_ = params_.swa ? variant.start()-flank : slice_start;
+		const int ref_length = params_.swa ? 2*flank + variant.ref().size() : slice_length;
+		ref_context_ = reference.seq(ref_chr_, ref_start_, ref_length);
+	}
+	ref_seq = ref_context_.mid(slice_start - ref_start_, slice_length);
 
-	//check that ref sequence contains only valid bases
-	if (!ref_seq.onlyACGT()) return false;
+	// An ambiguous base outside the requested slice must not invalidate it.
+	const int variant_position_in_slice = variant.start() - slice_start;
+	if (variant_position_in_slice+variant.ref().size()>ref_seq.size() || !MaxEntScan::onlyACGT(ref_seq)) return false;
 
 	//get alt sequence
-    int variant_position_in_slice = variant.start() - slice_start;
 	alt_seq = ref_seq;
 	alt_seq.replace(variant_position_in_slice, variant.ref().length(), variant.obs());
 
@@ -74,332 +53,164 @@ bool ChunkProcessor::get_seqs(const Variant& variant, int slice_start, int lengt
 	return true;
 }
 
-float ChunkProcessor::score5_consensus(const Sequence& sequence)
+QByteArray ChunkProcessor::runMES(const Variant& variant, const QVector<int>& transcripts)
 {
-    char seq_pos_3 = sequence[3];
-    char seq_pos_4 = sequence[4];
-    return cons15_.value(seq_pos_3)*cons25_.value(seq_pos_4)/(bgd_.value(seq_pos_3)*bgd_.value(seq_pos_4));
-}
-
-float ChunkProcessor::score5_rest(const Sequence& sequence)
-{
-    QByteArray rest_seq = sequence.mid(0,3) + sequence.mid(5);
-    return meta_.score5_rest_[rest_seq];
-}
-
-float ChunkProcessor::score5(const Sequence& sequence)
-{
-    float consensus_score = score5_consensus(sequence);
-    float rest_score = score5_rest(sequence);
-    return log2(consensus_score * rest_score);
-}
-
-float ChunkProcessor::score3(const Sequence& sequence)
-{
-    float consensus_score = score3_consensus(sequence);
-    float rest_score = score3_rest(sequence);
-    return log2(consensus_score * rest_score);
-}
-
-float ChunkProcessor::score3_consensus(const Sequence& sequence)
-{
-    char seq_pos_18 = sequence[18];
-    char seq_pos_19 = sequence[19];
-    return cons13_.value(seq_pos_18)*cons23_.value(seq_pos_19)/(bgd_.value(seq_pos_18)*bgd_.value(seq_pos_19));
-}
-
-float ChunkProcessor::score3_rest(const Sequence& sequence)
-{
-    QByteArray rest_seq = sequence.mid(0,18) + sequence.mid(20);
-    float rest_score = 1;
-    rest_score *= meta_.score3_rest_[0][hashseq(rest_seq.mid(0,7))];
-    rest_score *= meta_.score3_rest_[1][hashseq(rest_seq.mid(7,7))];
-    rest_score *= meta_.score3_rest_[2][hashseq(rest_seq.mid(14,7))];
-    rest_score *= meta_.score3_rest_[3][hashseq(rest_seq.mid(4,7))];
-    rest_score *= meta_.score3_rest_[4][hashseq(rest_seq.mid(11,7))];
-    rest_score /= meta_.score3_rest_[5][hashseq(rest_seq.mid(4,3))];
-    rest_score /= meta_.score3_rest_[6][hashseq(rest_seq.mid(7,4))];
-    rest_score /= meta_.score3_rest_[7][hashseq(rest_seq.mid(11,3))];
-    rest_score /= meta_.score3_rest_[8][hashseq(rest_seq.mid(14,4))];
-    return rest_score;
-}
-
-float ChunkProcessor::score_maxent(const Sequence& sequence, float (ChunkProcessor::*scorefunc)(const Sequence&))
-{
-	//calculate score if not in cache
-	if (!maxent_cache.contains(sequence))
+	QByteArray annotations;
+	for (int index : transcripts)
 	{
-		maxent_cache[sequence] = (this->*scorefunc)(sequence);
-    }
+		const Transcript& transcript = meta_.transcripts[index];
+		const BedFile& regions = transcript.codingRegions();
+		const bool minus = transcript.isMinusStrand();
 
-	return maxent_cache[sequence];
-}
-
-
-QPair<float, int> ChunkProcessor::get_max_score(const Sequence& context, float window_size, float (ChunkProcessor::*scorefunc)(const Sequence&))
-{
-	float maxscore = -1.0 *std::numeric_limits<int>::max();
-	int frame = -1;
-	for (int i = 0; i <= context.length() - window_size; i++)
-	{
-		float current_score = score_maxent(context.mid(i, window_size), scorefunc);
-		if (current_score > maxscore)
+		auto annotate = [&](int start, MaxEntScan::Site site)
 		{
-            maxscore = current_score;
-            frame = i;
-        }
-    }
+			const int length = MaxEntScan::windowSize(site);
+			if (!variant.overlapsWith(start, start+length-1)) return;
 
-	return qMakePair(maxscore, frame);
-}
+			Sequence ref, alt;
+			if (!get_seqs(variant, start, length, minus, ref, alt) || ref.size()!=length) return;
+			if (!annotations.isEmpty()) annotations += '|';
+			annotations += format_score(meta_.scores.score(ref, site)) + '&' + format_score(meta_.scores.score(alt, site)) + '&' + transcript.name();
+		};
 
-QList<QByteArray> ChunkProcessor::runMES(const Variant& variant, const ChromosomalIndex<TranscriptList>& transcripts)
-{
-	QList<QByteArray> all_mes_strings;
-
-    // get splice site regions of transcripts oi
-	QVector<int> transcripts_oi = transcripts.matchingIndices(variant.chr(), variant.start(), variant.end());
-	foreach(int transcript_index, transcripts_oi)
-	{
-		const Transcript& current_transcript = transcripts.container()[transcript_index];
-
-		const BedFile& coding_regions = current_transcript.codingRegions();
-		for ( int i=0; i<coding_regions.count(); ++i )
+		// Coding regions are sorted by genomic position on both strands.
+		for (int i=0; i<regions.count(); ++i)
 		{
-			const BedLine& coding_region = coding_regions[i];
-            bool overlaps_three_prime = false;
-            bool overlaps_five_prime = false;
-			int slice_start_three = 0;
-			int slice_start_five = 0;
+			const BedLine& region = regions[i];
+			if (region.start()-20 > variant.end()) break;
+			if (region.end()+20 < variant.start()) continue;
 
-            // EEEEEEEEEEEEGUXXXIIIIIIIIIIIIIIAPPPXXAGEEEEEEEEEEEE
-            // -----Exon---5'ss-----Intron------3'ss------Exon----
-
-			if (current_transcript.isPlusStrand())
+			if (!minus)
 			{
-                // check 5 prime ss if it is not the first exon (bc. there is no 5' ss)
-				if (i != 0)
-				{
-					slice_start_three = coding_region.start() - 20;
-					overlaps_three_prime = variant.overlapsWith(slice_start_three, coding_region.start() + 2);
-                }
-				if (i != coding_regions.count() - 1)
-				{
-					slice_start_five = coding_region.end() - 2;
-					overlaps_five_prime = variant.overlapsWith(slice_start_five, coding_region.end() + 6);
-                }
+				if (i!=0) annotate(region.start()-20, MaxEntScan::ACCEPTOR);
+				if (i!=regions.count()-1) annotate(region.end()-2, MaxEntScan::DONOR);
 			}
 			else
 			{
-				if (i != coding_regions.count() - 1)
-				{
-					slice_start_three = coding_region.end() - 2;
-					overlaps_three_prime = variant.overlapsWith(slice_start_three, coding_region.end() + 20);
-                }
-				if (i != 0)
-				{
-					slice_start_five = coding_region.start() - 6;
-					overlaps_five_prime = variant.overlapsWith(slice_start_five, coding_region.start() + 2);
-                }
-            }
-
-			if (overlaps_three_prime)
-			{
-                // get sequences
-				Sequence ref_seq;
-				Sequence alt_seq;
-				bool ok = get_seqs(variant, slice_start_three, 23, current_transcript.isMinusStrand(), ref_seq, alt_seq);
-				if (ok)
-				{
-                    // get scores
-                    float maxentscan_ref = score_maxent(ref_seq, &ChunkProcessor::score3);
-                    float maxentscan_alt = score_maxent(alt_seq, &ChunkProcessor::score3);
-					all_mes_strings.append(format_score(maxentscan_ref)+'&'+format_score(maxentscan_alt)+'&'+current_transcript.name());
-                }
-            }
-
-			if (overlaps_five_prime)
-			{
-				// get sequences
-				Sequence ref_seq;
-				Sequence alt_seq;
-				bool ok = get_seqs(variant, slice_start_five, 9, current_transcript.isMinusStrand(),  ref_seq, alt_seq);
-				if (ok)
-				{
-                    float maxentscan_ref = score_maxent(ref_seq, &ChunkProcessor::score5);
-                    float maxentscan_alt = score_maxent(alt_seq, &ChunkProcessor::score5);
-					all_mes_strings.append(format_score(maxentscan_ref)+'&'+format_score(maxentscan_alt)+'&'+current_transcript.name());
-                }
-            }
-        }
-    }
-
-    return all_mes_strings;
-}
-
-
-
-QList<QByteArray> ChunkProcessor::runSWA(const Variant& variant, const ChromosomalIndex<TranscriptList>& transcripts)
-{
-    QList<QByteArray> all_mes_swa_strings;
-
-	QVector<int> transcripts_oi = transcripts.matchingIndices(variant.chr(), variant.start(), variant.end());
-	foreach(int transcript_index, transcripts_oi)
-	{
-		const Transcript& current_transcript = transcripts.container()[transcript_index];
-        // 5 prime ss / donor ss
-		Sequence ref_context;
-		Sequence alt_context;
-		bool ok = get_seqs(variant, variant.start()-8, 17, current_transcript.isMinusStrand(), ref_context, alt_context);
-
-		//qDebug() << donor_seqs;
-        QByteArray ref_donor = "";
-        QByteArray alt_donor = "";
-        QByteArray comp_donor = "";
-		if (ok)
-		{
-			QPair<float, int> max_ref_donor = get_max_score(ref_context, 9, &ChunkProcessor::score5);
-			QPair<float, int> max_alt_donor = get_max_score(alt_context, 9, &ChunkProcessor::score5);
-
-            float donor_comp;
-			if (variant.ref().length() == variant.obs().length())
-			{
-				Sequence donor_comp_seq = ref_context.mid(max_alt_donor.second, 9);
-                donor_comp = score_maxent(donor_comp_seq, &ChunkProcessor::score5);
+				if (i!=regions.count()-1) annotate(region.end()-2, MaxEntScan::ACCEPTOR);
+				if (i!=0) annotate(region.start()-6, MaxEntScan::DONOR);
 			}
-			else // take the max ref score
-			{
-				donor_comp = max_ref_donor.first;
-            }
-			ref_donor = format_score(max_ref_donor.first);
-			alt_donor = format_score(max_alt_donor.first);
-			comp_donor = format_score(donor_comp);
-        }
-            
-		// 3 prime ss / acceptor ss
-		ok = get_seqs(variant, variant.start()-22, 45, current_transcript.isMinusStrand(), ref_context, alt_context);
-		//qDebug() << acceptor_seqs;
-        QByteArray ref_acceptor = "";
-        QByteArray alt_acceptor = "";
-        QByteArray comp_acceptor = "";
-		if (ok)
-		{
-			QPair<float, int> max_ref_acceptor = get_max_score(ref_context, 23, &ChunkProcessor::score3);
-			QPair<float, int> max_alt_acceptor = get_max_score(alt_context, 23, &ChunkProcessor::score3);
-
-            float acceptor_comp;
-			if (variant.ref().length() == variant.obs().length())
-			{
-				Sequence acceptor_comp_seq = ref_context.mid(max_alt_acceptor.second, 23);
-                acceptor_comp = score_maxent(acceptor_comp_seq, &ChunkProcessor::score3);
-			}
-			else // take the max ref score
-			{
-				acceptor_comp = max_ref_acceptor.first;
-            }
-			ref_acceptor = format_score(max_ref_acceptor.first);
-			alt_acceptor = format_score(max_alt_acceptor.first);
-			comp_acceptor = format_score(acceptor_comp);
 		}
-
-		all_mes_swa_strings.append(ref_donor+'&'+alt_donor+'&'+comp_donor+'&'+ref_acceptor+'&'+alt_acceptor+'&'+comp_acceptor+'&'+current_transcript.name());
-    }
-
-	return all_mes_swa_strings;
+	}
+	return annotations;
 }
 
-QByteArray ChunkProcessor::format_score(float score)
+QByteArray ChunkProcessor::slidingScores(const Variant& variant, bool minus_strand, MaxEntScan::Site site)
+{
+	const int length = MaxEntScan::windowSize(site);
+	Sequence ref, alt;
+	if (!get_seqs(variant, variant.start()-length+1, 2*length-1, minus_strand, ref, alt) || ref.size()<length || alt.size()<length)
+	{
+		return "&&";
+	}
+
+	const auto best_ref = meta_.scores.maxScore(ref, site);
+	const auto best_alt = meta_.scores.maxScore(alt, site);
+	// Compare substitutions at the best alternate frame, indels at the best reference frame.
+	float comparison = best_ref.first;
+	if (variant.ref().size()==variant.obs().size())
+	{
+		comparison = meta_.scores.score(QByteArrayView(ref).sliced(best_alt.second, length), site);
+	}
+	return format_score(best_ref.first) + '&' + format_score(best_alt.first) + '&' + format_score(comparison);
+}
+
+QByteArray ChunkProcessor::runSWA(const Variant& variant, const QVector<int>& transcripts)
+{
+	QByteArray annotations;
+	// Only the strand affects SWA scores. Preserve the transcript order in the VCF.
+	QByteArray plus_scores, minus_scores;
+	for (int index : transcripts)
+	{
+		const Transcript& transcript = meta_.transcripts[index];
+		const bool minus = transcript.isMinusStrand();
+		QByteArray& scores = minus ? minus_scores : plus_scores;
+		if (scores.isEmpty())
+		{
+			scores = slidingScores(variant, minus, MaxEntScan::DONOR) + '&' + slidingScores(variant, minus, MaxEntScan::ACCEPTOR) + '&';
+		}
+		if (!annotations.isEmpty()) annotations += '|';
+		annotations += scores;
+		annotations += transcript.name();
+	}
+	return annotations;
+}
+
+QByteArray ChunkProcessor::format_score(float score) const
 {
 	if (score<params_.min_score) score = params_.min_score;
-
 	return QByteArray::number(score, 'f', params_.decimals);
 }
 
-// single chunks are processed
 void ChunkProcessor::run()
 {
-	ChromosomalIndex<TranscriptList> transcript_index(meta_.transcripts);
 	Variant variant;
 	try
 	{
-		//process data
-		QList<QByteArray> lines_new;
-		lines_new.reserve(job_.lines.size());
-		foreach(const QByteArray& line, job_.lines)
+		const QByteArray tag = params_.tag.toLatin1() + '=';
+		const QByteArray tag_swa = params_.tag_swa.toLatin1() + '=';
+		QByteArray& output = job_.output;
+		for (const QByteArray& line : std::as_const(job_.lines))
 		{
-			if (line.trimmed().isEmpty())  continue;
-
-			if (line.startsWith('#')) //header line
+			const QByteArrayView data = QByteArrayView(line).trimmed();
+			if (data.isEmpty()) continue;
+			if (line.startsWith('#'))
 			{
-				//append header line for new annotation
-				if (line.startsWith("#CHROM"))
-				{
-					lines_new << meta_.annotation_header_lines;
-				}
-
-				lines_new << line;
+				if (line.startsWith("#CHROM")) output += meta_.annotation_header_lines.join("");
+				output += line;
+				continue;
 			}
-			else //content line
+
+			// Only parse the fixed columns. Sample data is copied unchanged.
+			QByteArrayView parts[7];
+			qsizetype info_start = 0;
+			for (auto& part : parts)
 			{
-				//split line and extract variant infos
-            	QList<QByteArray> parts = line.trimmed().split('\t');
-            	if(parts.count() < 8) THROW(FileParseException, "VCF with too few columns: " + line);
-
-            	Chromosome chr = parts[0];
-				Sequence ref = parts[3].toUpper();
-				Sequence alt = parts[4].toUpper();
-            	int start = atoi(parts[1]);
-            	int end = start + ref.length() - 1;
-				QByteArray& info = parts[7];
-
-				variant = Variant(chr, start, end, ref, alt);
-
-				//write out multi-allelic, variants with non-standard bases and structural variants without annotation
-				if(!ref.onlyACGT() || !alt.onlyACGT() || !variant.isValid())
-				{
-					lines_new << parts.join('\t') + '\n';
-            	    continue;
-				}
-
-				if (variant.ref().length() == 1 && variant.obs().length() == 1) // only calculate for SNPs
-				{
-					QList<QByteArray> all_mes_strings = runMES(variant, transcript_index);
-					if (all_mes_strings.count() > 0) // add to info column & remove . if it was there
-					{
-						QByteArray anno = params_.tag.toLatin1()+"=" + all_mes_strings.join('|');
-						if (info == ".")
-						{
-							info = anno;
-						}
-						else
-						{
-							info += ";" + anno;
-						}
-					}
-				}
-
-				if (params_.swa)
-				{
-					QList<QByteArray> all_mes_swa_strings = runSWA(variant, transcript_index);
-					if (all_mes_swa_strings.count() > 0) // add to info column & remove . if it was there
-					{
-						QByteArray anno = params_.tag_swa.toLatin1()+"=" + all_mes_swa_strings.join('|');
-						if (info == ".")
-						{
-							info = anno;
-						}
-						else
-						{
-							info += ";" + anno;
-						}
-					}
-				}
-
-				lines_new << parts.join('\t') + '\n';
+				const qsizetype tab = data.indexOf('\t', info_start);
+				if (tab<0) THROW(FileParseException, "VCF with too few columns: " + line);
+				part = data.sliced(info_start, tab-info_start);
+				info_start = tab+1;
 			}
+
+			const Sequence ref = parts[3].toByteArray().toUpper();
+			const Sequence alt = parts[4].toByteArray().toUpper();
+			const int start = parts[1].toInt();
+			variant = Variant(Chromosome(parts[0]), start, start+ref.size()-1, ref, alt);
+
+			QByteArray annotations;
+			// Skip multi-allelic, symbolic and non-standard alleles.
+			if (variant.isValid() && MaxEntScan::onlyACGT(ref) && MaxEntScan::onlyACGT(alt) && (variant.isSNV() || params_.swa))
+			{
+				const auto transcripts = meta_.transcript_index.matchingIndices(variant.chr(), variant.start(), variant.end());
+				if (variant.isSNV())
+				{
+					const QByteArray mes = runMES(variant, transcripts);
+					if (!mes.isEmpty()) annotations = tag + mes;
+				}
+				if (params_.swa && !transcripts.isEmpty())
+				{
+					if (!annotations.isEmpty()) annotations += ';';
+					annotations += tag_swa + runSWA(variant, transcripts);
+				}
+			}
+
+			if (annotations.isEmpty())
+			{
+				output += data;
+			}
+			else
+			{
+				qsizetype info_end = data.indexOf('\t', info_start);
+				if (info_end<0) info_end = data.size();
+				const bool missing = data.sliced(info_start, info_end-info_start)==".";
+				output += data.first(missing ? info_start : info_end);
+				if (!missing) output += ';';
+				output += annotations;
+				output += data.sliced(info_end);
+			}
+			output += '\n';
 		}
-		job_.lines = lines_new;
-
+		job_.lines.clear();
 		emit done(job_.index);
 	}
 	catch(Exception& e)
