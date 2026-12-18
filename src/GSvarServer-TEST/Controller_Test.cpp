@@ -1,5 +1,6 @@
 #include "TestFramework.h"
 #include "ServerController.h"
+#include "RequestParser.h"
 #include "XmlImportValidator.h"
 #include "ServerHelper.h"
 #include "ServerDB.h"
@@ -14,6 +15,18 @@
 TEST_CLASS(Controller_Test)
 {
 private:
+
+	TEST_METHOD(test_favicon)
+	{
+		for (const QByteArray& path : {QByteArray("/favicon.ico"), QByteArray("/api/favicon.ico")})
+		{
+			QByteArray request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+			const HttpResponse response = ServerController::serveResourceAsset(RequestParser().parse(&request));
+			I_EQUAL(response.getStatusCode(), 200);
+			S_EQUAL(response.getFilename(), ":/assets/client/favicon.ico");
+			IS_TRUE(response.getHeaders().contains("Content-Type: image/vnd.microsoft.icon"));
+		}
+	}
 
 	TEST_METHOD(test_api_info)
     {

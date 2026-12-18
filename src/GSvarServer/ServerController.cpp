@@ -206,7 +206,8 @@ HttpResponse ServerController::createStaticFileResponse(const QString& filename,
 HttpResponse ServerController::serveResourceAsset(const HttpRequest& request)
 {
 	QString path_lower = request.getPath().toLower().trimmed();
-	if (path_lower == "favicon.ico")
+	// Browsers request /favicon.ico without an API prefix, so the parser puts the filename in getPrefix().
+	if (path_lower == "favicon.ico" || (path_lower.isEmpty() && request.getPrefix().toLower() == "favicon.ico"))
 	{
 		return createStaticFileResponse(":/assets/client/favicon.ico", request);
 	}

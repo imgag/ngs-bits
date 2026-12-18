@@ -17,6 +17,7 @@ ContentType HttpUtils::getContentTypeFromString(const QString& in)
 	if (in.toLower() == "application/javascript") return APPLICATION_JAVASCRIPT;
 	if (in.toLower() == "image/jpeg") return IMAGE_JPEG;
 	if (in.toLower() == "image/png") return IMAGE_PNG;
+	if (in.toLower() == "image/vnd.microsoft.icon") return IMAGE_ICO;
 	if (in.toLower() == "image/svg+xml") return IMAGE_SVG_XML;
 	if (in.toLower() == "text/plain") return TEXT_PLAIN;
 	if (in.toLower() == "text/csv") return TEXT_CSV;
@@ -38,6 +39,7 @@ QString HttpUtils::convertContentTypeToString(const ContentType& in)
 		case APPLICATION_JAVASCRIPT: return "application/javascript";
 		case IMAGE_JPEG: return "image/jpeg";
 		case IMAGE_PNG: return "image/png";
+		case IMAGE_ICO: return "image/vnd.microsoft.icon";
 		case IMAGE_SVG_XML: return "image/svg+xml";
 		case TEXT_PLAIN: return "text/plain";
 		case TEXT_CSV: return "text/csv";
@@ -59,6 +61,7 @@ ContentType HttpUtils::getContentTypeByFilename(const QString& filename)
 	if (extention == "js") return APPLICATION_JAVASCRIPT;
 	if ((extention == "jpeg") || (extention == "jpg")) return IMAGE_JPEG;
 	if (extention == "png") return IMAGE_PNG;
+	if (extention == "ico") return IMAGE_ICO;
 	if (extention == "svg") return IMAGE_SVG_XML;
 	if (extention == "txt") return TEXT_PLAIN;
 	if (extention == "csv") return TEXT_CSV;

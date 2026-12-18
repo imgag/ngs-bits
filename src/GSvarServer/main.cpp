@@ -57,9 +57,9 @@ int main(int argc, char **argv)
 						"favicon.ico",
 						QMap<QString, ParamProps>{},
 						RequestMethod::GET,
-						ContentType::IMAGE_PNG,
+						ContentType::IMAGE_ICO,
 						AuthType::NONE,
-						"Favicon to avoid warnings from the browser",
+						"GSvar server favicon",
 						&ServerController::serveResourceAsset
 					});
 	EndpointManager::appendEndpoint(Endpoint{
