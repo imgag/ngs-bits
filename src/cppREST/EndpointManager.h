@@ -21,6 +21,7 @@ struct CPPRESTSHARED_EXPORT ParamProps
 	ParamCategory category;
 	bool is_optional;
 	QString comment;
+	QString example = {}; // Optional parameters without an example are omitted from curl.
 
 	bool operator==(const ParamProps& p) const
 	{

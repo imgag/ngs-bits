@@ -26,27 +26,20 @@ ServerController::ServerController()
 
 HttpResponse ServerController::serveEndpointHelp(const HttpRequest& request)
 {
-	QByteArray body;
-	if (request.getPathItems().count() == 2)
+	const QStringList path = request.getPathItems();
+	QList<Endpoint> endpoints = path.isEmpty() ? EndpointManager::getEndpointEntities() : EndpointManager::getEndpointsByUrl(path.first());
+	if (path.size() == 2)
 	{
-		// Locate endpoint by URL and request method
-		QList<Endpoint> selected_endpoints = {EndpointManager::getEndpointByUrlAndMethod(request.getPathItems()[0], HttpUtils::getMethodTypeFromString(request.getPathItems()[1]))};
-		body = EndpointManager::getEndpointHelpTemplate(selected_endpoints).toUtf8();
-	}
-	else if (request.getPathItems().count() == 1)
-	{
-		// For the same URL several request methods may be used: e.g. GET and POST
-		body = EndpointManager::getEndpointHelpTemplate(EndpointManager::getEndpointsByUrl(request.getPathItems()[0])).toUtf8();
-	}
-	else
-	{
-		// Help for all defined endpoints
-		body = EndpointManager::getEndpointHelpTemplate(EndpointManager::getEndpointEntities()).toUtf8();
+		endpoints.removeIf([&path](const Endpoint& endpoint)
+		{
+			return HttpUtils::convertMethodTypeToString(endpoint.method) != path[1].toLower();
+		});
 	}
 
+	const QByteArray body = EndpointManager::getEndpointHelpTemplate(endpoints).toUtf8();
 	BasicResponseData response_data;
 	response_data.length = body.length();
-	response_data.content_type = request.getContentType();
+	response_data.content_type = ContentType::TEXT_HTML;
 	response_data.is_downloadable = false;
 	return HttpResponse(response_data, body);
 }

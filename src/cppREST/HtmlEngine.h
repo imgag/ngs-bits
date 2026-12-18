@@ -4,6 +4,8 @@
 #include "cppREST_global.h"
 #include <QDateTime>
 
+struct Endpoint;
+
 struct CPPRESTSHARED_EXPORT FolderItem
 {
 	QString name;
@@ -27,10 +29,9 @@ enum FolderItemIcon
 class CPPRESTSHARED_EXPORT HtmlEngine
 {
 public:
-	static QString getPageHeader(const QString& page_title);
+	static QString getPageHeader(const QString& page_title, const QString& extra_styles = {});
 	static QString getPageFooter();
-	static QString getApiHelpHeader(const QString& title);
-	static QString getApiHelpEntry(const QString& url, const QString& method, const QList<QString>& param_names, const QList<QString>& param_desc, const QString& comment);
+	static QString getApiReferencePage(const QList<Endpoint>& endpoints, const QString& base_url);
 	static QString getResponsePageTemplate(const QString& title, const QString& message);
 
 	static QString convertIconNameToString(const FolderItemIcon& in);
@@ -43,6 +44,7 @@ protected:
 
 private:
 	static HtmlEngine& instance();
+	static QString pageBanner(const QString& title, const QString& parent_link = {});
 
 	const QList<QString> BINARY_EXT = {"bam", "exe"};
 	const QList<QString> CODE_EXT = {"xml", "html", "yml"};

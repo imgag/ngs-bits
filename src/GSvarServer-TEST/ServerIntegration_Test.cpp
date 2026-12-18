@@ -44,6 +44,12 @@ int sendGetRequest(QByteArray& reply, QString url, HttpHeaders headers)
 TEST_CLASS(Server_Integration_Test)
 {
 private:
+	static QByteArray indexPage()
+	{
+		QFile file(":/assets/client/info.html");
+		if (!file.open(QIODevice::ReadOnly)) THROW(FileAccessException, file.errorString());
+		return file.readAll();
+	}
 
 	TEST_METHOD(test_if_server_is_running)
 	{
@@ -76,15 +82,22 @@ private:
 		HttpHeaders add_headers;
 		add_headers.insert("Accept", "text/html");
         add_headers.insert("Content-Type", "text/html");
-		add_headers.insert("Range", "bytes=114-140,399-430");
+		const QByteArray page = indexPage();
+		const QByteArray welcome = "Welcome to the GSvar server";
+		const QByteArray help = "/api/help";
+		const auto first = page.indexOf(welcome);
+		const auto second = page.indexOf(help);
+		IS_TRUE(first >= 0 && second > first);
+		add_headers.insert("Range", QString("bytes=%1-%2,%3-%4")
+						   .arg(first).arg(first + welcome.size() - 1).arg(second).arg(second + help.size() - 1).toUtf8());
 		int code = sendGetRequest(reply, ClientHelper::serverApiUrl(), add_headers);
         if (code == 0)
 		{
 			SKIP("This test requieres a running server");
 		}
         I_EQUAL(code, 206);
-		IS_TRUE(reply.contains("Welcome to the GSvar server"));
-		IS_TRUE(reply.contains("help"));
+		IS_TRUE(reply.contains(welcome));
+		IS_TRUE(reply.contains(help));
 	}
 
 	TEST_METHOD(test_partial_content_empty_end_request)
@@ -98,7 +111,9 @@ private:
 		HttpHeaders add_headers;
 		add_headers.insert("Accept", "text/html");
         add_headers.insert("Content-Type", "text/html");
-        add_headers.insert("Range", "bytes=461-");
+		const auto start = indexPage().lastIndexOf("</html>");
+		IS_TRUE(start >= 0);
+		add_headers.insert("Range", "bytes=" + QByteArray::number(start) + "-");
 		int code = sendGetRequest(reply, ClientHelper::serverApiUrl(), add_headers);
         if (code == 0)
 		{
@@ -316,9 +331,7 @@ private:
 
         const QString html_file = ClientHelper::serverApiUrl();
 
-        QFile *local_asset_file = new QFile(":/assets/client/info.html");
-        local_asset_file->open(QIODevice::ReadOnly);
-        QByteArray asset_file_content = local_asset_file->readAll();
+		const QByteArray asset_file_content = indexPage();
 
         QByteArray reply;
         HttpHeaders add_headers;

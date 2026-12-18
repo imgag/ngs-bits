@@ -1,8 +1,11 @@
 #include "EndpointManager.h"
+#include "ClientHelper.h"
+#include <QUrl>
 #include "HttpUtils.h"
 #include "Log.h"
 #include "HtmlEngine.h"
 #include "SessionManager.h"
+#include <algorithm>
 
 EndpointManager::EndpointManager()
 {
@@ -224,40 +227,15 @@ QList<Endpoint> EndpointManager::getEndpointEntities()
 
 QString EndpointManager::getEndpointHelpTemplate(QList<Endpoint> endpoint_list)
 {
-	QString output;
-	QTextStream stream(&output);
-
-	stream << HtmlEngine::getPageHeader("API Help Page");
-	stream << HtmlEngine::getApiHelpHeader("API Help Page");
-
-	for (int i = 0; i < endpoint_list.count(); ++i)
+	std::sort(endpoint_list.begin(), endpoint_list.end(), [](const Endpoint& a, const Endpoint& b)
 	{
-		QList<QString> param_names {};
-		QList<QString> param_desc {};
+		return a.url == b.url ? a.method < b.method : a.url < b.url;
+	});
 
-		QMapIterator<QString, ParamProps> p(endpoint_list[i].params);
-		while (p.hasNext())
-		{
-			p.next();
-			param_names.append(p.key());
-			param_desc.append(p.value().comment);
-		}
-
-		HttpRequest request;
-		request.setMethod(endpoint_list[i].method);
-
-		stream << HtmlEngine::getApiHelpEntry(
-					  endpoint_list[i].url,
-					  request.methodAsString(),
-					  param_names,
-					  param_desc,
-					  endpoint_list[i].comment
-					);
-	}
-
-	stream << HtmlEngine::getPageFooter();
-
-    return output;
+	const QUrl api_url(ClientHelper::serverApiUrl());
+	const QString base_url = api_url.host().isEmpty() ? "https://localhost:8443/" + ClientHelper::serverApiVersion() + "/"
+													  : api_url.toString(QUrl::FullyEncoded);
+	return HtmlEngine::getApiReferencePage(endpoint_list, base_url);
 }
 
 QString EndpointManager::formatResponseMessage(const HttpRequest& request, const QString& message)

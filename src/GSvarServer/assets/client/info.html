@@ -1,16 +1,177 @@
 <!doctype html>
 <html lang="en">
-    <head>
-        <title>GSvarServer</title>
-    </head>
-    <body>
-        <h1>Welcome to the GSvar server</h1>
-        <p>
-        The server is usually accessed via a GSvar client only!
-        </p>
-        <p>
-        Information about the server can be found on the <a href='api/info'>info</a> page.
-        Information about the API endpoints can be found on the <a href='api/help'>help</a> page.
-        </p>
-    </body>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GSvar server</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 1rem;
+            background: #f1f5f9;
+            color: #112840;
+            font: 1rem/1.5 system-ui, sans-serif;
+        }
+        main {
+            width: min(100%, 60rem);
+            border-radius: 1.25rem;
+            overflow: hidden;
+            background: white;
+            box-shadow: 0 1.5rem 4rem -1.5rem #14395838, 0 0 0 1px #1439580d;
+        }
+        header {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            padding: clamp(2rem, 7vw, 4.5rem) clamp(1.5rem, 6vw, 4rem);
+            background: radial-gradient(ellipse at 95% 80%, #105867, transparent 62%),
+                        linear-gradient(110deg, #0d233d, #123b61);
+        }
+        .helix {
+            position: absolute;
+            z-index: -1;
+            right: 0;
+            top: 0;
+            width: 52%;
+            height: 100%;
+            mask-image: linear-gradient(to right, transparent, black 28%);
+        }
+        h1 {
+            max-width: 8.5em;
+            text-wrap: balance;
+            margin: 0;
+            color: #79efdb;
+            font-size: clamp(1.75rem, 5.3vw, 3.25rem);
+            line-height: 1.1;
+            letter-spacing: -.045em;
+        }
+        h1::first-line { color: white; }
+        p {
+            max-width: 50%;
+            margin: 1.25rem 0 0;
+            color: #d3e2ef;
+            font-size: 1.0625rem;
+            text-wrap: balance;
+        }
+        nav { display: grid; grid-template-columns: 1fr 1fr; }
+        a {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 2.5rem;
+            color: inherit;
+            text-decoration: none;
+        }
+        a + a { border-left: 1px solid #e1e9f0; }
+        a:hover, a:focus-visible { background: #f6fafc; }
+        a:focus-visible { outline: 3px solid #087ab4; outline-offset: -5px; }
+        nav svg {
+            flex: none;
+            width: 1.5rem;
+            height: 1.5rem;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .icon {
+            width: 3.25rem;
+            height: 3.25rem;
+            padding: .8rem;
+            border-radius: .875rem;
+            color: #087c72;
+            background: #dcf8f2;
+        }
+        a + a .icon { color: #2062b1; background: #e7f1ff; }
+        strong { display: block; font-size: 1.125rem; letter-spacing: -.02em; }
+        small { font-size: .9375rem; color: #53687c; }
+        .arrow { margin-left: auto; color: #567189; }
+        a:hover .arrow, a:focus-visible .arrow { color: #087c72; }
+        @media (max-width: 56rem) {
+            a { padding: 1.25rem; gap: .75rem; }
+        }
+        @media (max-width: 48rem) {
+            nav { grid-template-columns: 1fr; }
+            a + a { border-left: 0; border-top: 1px solid #e1e9f0; }
+            p { max-width: 55%; font-size: 1rem; }
+        }
+        @media (max-width: 34rem) {
+            h1 { font-size: clamp(1.5rem, 7.8vw, 2rem); }
+            .helix { width: 38%; opacity: .48; mask-image: linear-gradient(to right, transparent, black); }
+            p { max-width: 85%; }
+            .icon { width: 2.5rem; height: 2.5rem; padding: .55rem; }
+        }
+        @media (max-width: 23rem) {
+            .arrow { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <svg class="helix" viewBox="0 0 480 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <defs>
+                    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <circle cx="10" cy="10" r="1" fill="#c6faff" opacity=".22"/>
+                    </pattern>
+                    <linearGradient id="strand">
+                        <stop stop-color="#4794ec"/>
+                        <stop offset=".5" stop-color="#7fffea"/>
+                        <stop offset="1" stop-color="#4794ec"/>
+                    </linearGradient>
+                    <g id="turn">
+                        <path stroke="#78e4f0" stroke-width="2" opacity=".65"
+                              d="M14 -18v36 M28 -34v68 M42 -48v96 M56 -59v118 M70 -66v132 M84 -68v136
+                                 M98 -66v132 M112 -59v118 M126 -48v96 M140 -34v68 M154 -18v36"/>
+                        <path fill="none" stroke="url(#strand)" stroke-width="3"
+                              d="M0 0C28 -36 52 -68 84 -68S140 -36 168 0"/>
+                        <g fill="#98ffeb">
+                            <circle cx="14" cy="-18" r="3"/><circle cx="28" cy="-34" r="4"/>
+                            <circle cx="42" cy="-48" r="4.5"/><circle cx="56" cy="-59" r="5"/>
+                            <circle cx="70" cy="-66" r="5.5"/><circle cx="84" cy="-68" r="5.5"/>
+                            <circle cx="98" cy="-66" r="5.5"/><circle cx="112" cy="-59" r="5"/>
+                            <circle cx="126" cy="-48" r="4.5"/><circle cx="140" cy="-34" r="4"/>
+                            <circle cx="154" cy="-18" r="3"/>
+                        </g>
+                    </g>
+                </defs>
+                <path fill="url(#dots)" d="M0 0h480v320H0z"/>
+                <g transform="translate(240 160) rotate(-32)">
+                    <g id="pair">
+                        <use href="#turn"/>
+                        <use href="#turn" transform="scale(1 -1)" opacity=".55"/>
+                    </g>
+                    <use href="#pair" x="-336"/>
+                    <use href="#pair" transform="translate(-168) scale(1 -1)"/>
+                    <use href="#pair" transform="translate(168) scale(1 -1)"/>
+                </g>
+            </svg>
+            <h1>Welcome to the GSvar server</h1>
+            <p>Connect using the GSvar desktop client.</p>
+        </header>
+        <nav aria-label="Server resources">
+            <a href="/api/info">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="7" rx="2"/>
+                    <rect x="3" y="14" width="18" height="7" rx="2"/>
+                    <path d="M7 6.5h.5M7 17.5h.5"/>
+                </svg>
+                <span><strong>Server information</strong><small>System details (JSON)</small></span>
+                <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path id="arrow" d="M4 12h16m-6 -6 6 6-6 6"/></svg>
+            </a>
+            <a href="/api/help">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>
+                </svg>
+                <span><strong>API reference</strong><small>Endpoints and parameters</small></span>
+                <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
+        </nav>
+    </main>
+</body>
 </html>

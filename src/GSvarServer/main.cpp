@@ -74,7 +74,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
                         "assets",
 						QMap<QString, ParamProps>{
-                           {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Name of the asset file to be served"}}
+                           {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the asset file to be served", "txt_file.txt"}}
 						},
 						RequestMethod::GET,
 						ContentType::APPLICATION_OCTET_STREAM,
@@ -85,7 +85,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
                         "assets",
 						QMap<QString, ParamProps>{
-                           {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the asset file to be served"}}
+                           {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the asset file to be served", "txt_file.txt"}}
 						},
 						RequestMethod::HEAD,
 						ContentType::APPLICATION_OCTET_STREAM,
@@ -97,7 +97,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"static",
 						QMap<QString, ParamProps>{
-						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Name of the file to be served"}},
+						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Name of the file to be served", "example.txt"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -110,7 +110,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"static",
 						QMap<QString, ParamProps>{
-						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the file to be served"}},
+						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the file to be served", "example.txt"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::HEAD,
@@ -123,7 +123,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"genome",
 						QMap<QString, ParamProps>{
-						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Name of the file to be served"}}
+						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Name of the file to be served", "genome.fa"}}
 						},
 						RequestMethod::GET,
 						ContentType::TEXT_HTML,
@@ -135,7 +135,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"genome",
 						QMap<QString, ParamProps>{
-						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the file to be served"}}
+						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Name of the file to be served", "genome.fa"}}
 						},
 						RequestMethod::HEAD,
 						ContentType::TEXT_HTML,
@@ -148,7 +148,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"temp",
 						QMap<QString, ParamProps>{
-						   {"id", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Unique id pointing to a file"}},
+						   {"id", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Unique id of the temporary URL"}},
+						   {"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Filename in the shared folder", "example.bam"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -162,7 +163,7 @@ int main(int argc, char **argv)
 						"temp",
 						QMap<QString, ParamProps>{
 							{"id", ParamProps{ParamProps::ParamCategory::PATH_PARAM, false, "Unique id pointing to a folder"}},
-							{"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Filename in a folder with a temporary URL"}},
+							{"filename", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Filename in a folder with a temporary URL", "example.bam"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::HEAD,
@@ -175,8 +176,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"help",
 						QMap<QString, ParamProps>{
-						   {"endpoint", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true,
-							"Endpoint path the help is requested for. Help for all endpoints wiil be provided, if this parameter is ommited"}}
+						   {"endpoint", ParamProps{ParamProps::ParamCategory::PATH_PARAM, true, "Endpoint name. Omit to list all operations.", "info"}},
+						   {"method", ParamProps{ParamProps::PATH_PARAM, true, "HTTP method of the selected endpoint"}}
 						},
 						RequestMethod::GET,
 						ContentType::TEXT_HTML,
@@ -189,7 +190,7 @@ int main(int argc, char **argv)
 						"file_location",
 						QMap<QString, ParamProps> {
 						   {"ps_url_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "An id of a temporary URL pointing to a specific processed sample"}},
-						   {"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, true, "Format of the requested file(s)"}},
+						   {"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Format of the requested file(s)", "VCF"}},
 						   {"path", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, true, "Returns an absolute path on the server, if set to 'absolute'"}},
 						   {"locus", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, true, "Locus for repeat expansion image"}},
 						   {"multiple_files", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, true, "Flag indicating that we expect a single file/list of files"}},
@@ -219,8 +220,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"processed_sample_path",
 						QMap<QString, ParamProps> {
-						   {"ps_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample id"}},
-                           {"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "File type"}},
+						   {"ps_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample id", "123"}},
+                           {"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "File type", "GSVAR"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -233,7 +234,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"processed_sample_files",
 						QMap<QString, ParamProps> {
-							{"ps_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample id"}},
+							{"ps_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample id", "123"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -246,7 +247,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"project_folder",
 						QMap<QString, ParamProps> {
-							{"id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Project id"}},
+							{"id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Project id", "123"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -264,14 +265,14 @@ int main(int argc, char **argv)
 						RequestMethod::GET,
 						ContentType::APPLICATION_JSON,
 						AuthType::USER_TOKEN,
-						"Reads the server configuration and returns a list of locations for all exisitng project types",
+						"Reads the server configuration and returns a list of locations for all existing project types",
 						&ServerController::getProjectFolderSettings
 					});
 
 	EndpointManager::appendEndpoint(Endpoint{
 						"analysis_job_gsvar_file",
 						QMap<QString, ParamProps> {
-						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id"}},
+						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id", "123"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -284,7 +285,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"analysis_job_last_update",
 						QMap<QString, ParamProps> {
-						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id"}},
+						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id", "123"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -297,7 +298,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"analysis_job_log",
 						QMap<QString, ParamProps> {
-						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id"}},
+						   {"job_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis job id", "123"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -323,7 +324,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"ps_regions",
 						QMap<QString, ParamProps> {
-						   {"sys_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processing system id"}},
+						   {"sys_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processing system id", "123"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -336,7 +337,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"ps_genes",
 						QMap<QString, ParamProps> {
-						   {"sys_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processing system id"}},
+						   {"sys_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processing system id", "123"}},
 						   {"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -349,8 +350,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"secondary_analyses",
 						QMap<QString, ParamProps> {
-							{"ps_name", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample name"}},
-							{"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis type"}},
+							{"ps_name", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Processed sample name", "SAMPLE_01"}},
+							{"type", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "Analysis type", "trio"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -363,7 +364,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"rna_fusion_pics",
 						QMap<QString, ParamProps> {
-							{"rna_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "RNA id"}},
+							{"rna_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "RNA id", "123"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -375,7 +376,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"rna_expression_plots",
 						QMap<QString, ParamProps> {
-							{"rna_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "RNA id"}},
+							{"rna_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "RNA id", "123"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::GET,
@@ -406,9 +407,9 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"low_coverage_regions",
 						QMap<QString, ParamProps>{
-							{"roi", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "Regions of interest"}},
-							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "An id of a temporary URL pointing to a BAM file"}},
-							{"cutoff", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "Cutoff value"}},
+							{"roi", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, true, "Regions of interest", "chr1\t10000\t10100"}},
+							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "An id of a temporary URL pointing to a BAM file", "YOUR_BAM_URL_ID"}},
+							{"cutoff", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, true, "Cutoff value", "20"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -420,8 +421,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"avg_coverage_gaps",
 						QMap<QString, ParamProps>{
-                            {"roi", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "Regions of interest"}},
-							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "An id of a temporary URL pointing to a BAM file"}},
+                            {"roi", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, true, "Regions of interest", "chr1\t10000\t10100"}},
+							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "An id of a temporary URL pointing to a BAM file", "YOUR_BAM_URL_ID"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -433,8 +434,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"target_region_read_depth",
 						QMap<QString, ParamProps>{
-                            {"roi", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "Regions of interest"}},
-							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "An id of a temporary URL pointing to a BAM file"}},
+                            {"roi", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, true, "Regions of interest", "chr1\t10000\t10100"}},
+							{"bam_url_id", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "An id of a temporary URL pointing to a BAM file", "YOUR_BAM_URL_ID"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -447,7 +448,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"multi_sample_analysis_info",
 						QMap<QString, ParamProps>{
-							{"analyses", ParamProps{ParamProps::ParamCategory::POST_FORM_DATA, true, "List of available analyses"}},
+							{"analyses", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "List of available analyses", "[\"temp/YOUR_URL_ID/sample.GSvar\"]"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -460,8 +461,8 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"aidiva_score",
 						QMap<QString, ParamProps>{
-							{"ps_name", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Processed sample name"}},
-							{"hpo_list", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Comma-speparated list of HPO terms: HP:XXXXXX,HP:XXXXXX"}},
+							{"ps_name", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Processed sample name", "SAMPLE_01"}},
+							{"hpo_list", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Comma-separated list of HPO terms", "HP:0001250,HP:0004322"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -474,7 +475,7 @@ int main(int argc, char **argv)
 	EndpointManager::appendEndpoint(Endpoint{
 						"upload",
 						QMap<QString, ParamProps>{
-                            {"ps_url_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, true, "An id of a temporary URL pointing to a specific processed sample"}},
+                            {"ps_url_id", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "An id of a temporary URL pointing to a specific processed sample", "YOUR_PS_URL_ID"}},
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token received after a successful login"}}
 						},
 						RequestMethod::POST,
@@ -607,14 +608,14 @@ int main(int argc, char **argv)
 						RequestMethod::POST,
 						ContentType::TEXT_XML,
 						AuthType::USER_TOKEN,
-						"Adds a new user to the database",
+						"Adds a new user to the database (admin only)",
 						&ServerController::addUserToDb
 	});
 
     EndpointManager::appendEndpoint(Endpoint{
                         "blat_search",
                         QMap<QString, ParamProps> {
-                            {"sequence", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "sequence"}}
+                            {"sequence", ParamProps{ParamProps::ParamCategory::GET_URL_PARAM, false, "sequence", "ACGTACGTACGTACGTACGTACGTACGTACGT"}}
                         },
                         RequestMethod::GET,
                         ContentType::APPLICATION_JSON,
@@ -632,7 +633,7 @@ int main(int argc, char **argv)
 						RequestMethod::POST,
 						ContentType::TEXT_PLAIN,
 						AuthType::NONE,
-						"Secure token generation, the token will be used to access protected resources and to perform  certain API calls",
+						"Create a session token for authenticated requests",
 						&ServerController::performLogin
 					});
 	EndpointManager::appendEndpoint(Endpoint{
@@ -712,7 +713,7 @@ int main(int argc, char **argv)
 						RequestMethod::POST,
 						ContentType::TEXT_PLAIN,
 						AuthType::USER_TOKEN,
-						"Secure token invalidation, after this step the token cannot longer be used",
+						"Invalidate the session token",
 						&ServerController::performLogout
 					});
 
