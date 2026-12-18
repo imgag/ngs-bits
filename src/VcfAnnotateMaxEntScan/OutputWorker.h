@@ -20,7 +20,6 @@ public:
 
 signals:
 	void done(int i); //signal emitted when job was successful
-	void retry(int i); //signal emitted when a job cannot be written now (order matters)
 	void error(int i, QString message); //signal emitted when job failed
 
 protected:

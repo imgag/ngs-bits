@@ -6,7 +6,7 @@
 #include "Helper.h"
 #include "VersatileFile.h"
 
-ThreadCoordinator::ThreadCoordinator(QObject* parent, Parameters params, MetaData meta)
+ThreadCoordinator::ThreadCoordinator(QObject* parent, const Parameters& params, const QSharedPointer<const MetaData>& meta)
 	: QObject(parent)
 	, params_(params)
 	, meta_(meta)
@@ -58,7 +58,9 @@ void ThreadCoordinator::annotate(int i)
 {
     if (params_.debug) QTextStream(stdout) << "ThreadCoordinator::annotate(" << i << ")" << Qt::endl;
 
-	ChunkProcessor* worker = new ChunkProcessor(job_pool_[i], meta_, params_);
+	// The single reader delivers chunks in input order.
+	job_pool_[i].chunk_nr = next_chunk_++;
+	ChunkProcessor* worker = new ChunkProcessor(job_pool_[i], *meta_, params_);
 	connect(worker, SIGNAL(done(int)), this, SLOT(write(int)));
 	connect(worker, SIGNAL(error(int,QString)), this, SLOT(error(int,QString)));
 	thread_pool_annotate_.start(worker);
@@ -68,11 +70,17 @@ void ThreadCoordinator::write(int i)
 {
     if (params_.debug) QTextStream(stdout) << "ThreadCoordinator::write(" << i << ")" << Qt::endl;
 
-	OutputWorker* worker = new OutputWorker(job_pool_[i], out_stream_, params_);
-	connect(worker, SIGNAL(error(int,QString)), this, SLOT(error(int,QString)));
-	connect(worker, SIGNAL(retry(int)), this, SLOT(write(int)));
-	connect(worker, SIGNAL(done(int)), this, SLOT(read(int)));
-	thread_pool_write_.start(worker);
+	// Queue only consecutive chunks on the single writer. A later chunk can
+	// finish first without repeatedly submitting a worker to retry it.
+	ready_to_write_.insert(job_pool_[i].chunk_nr, i);
+	while (ready_to_write_.contains(next_write_))
+	{
+		int index = ready_to_write_.take(next_write_++);
+		OutputWorker* worker = new OutputWorker(job_pool_[index], out_stream_, params_);
+		connect(worker, SIGNAL(error(int,QString)), this, SLOT(error(int,QString)));
+		connect(worker, SIGNAL(done(int)), this, SLOT(read(int)));
+		thread_pool_write_.start(worker);
+	}
 }
 
 void ThreadCoordinator::error(int /*i*/, QString message)
@@ -82,31 +90,12 @@ void ThreadCoordinator::error(int /*i*/, QString message)
 
 void ThreadCoordinator::inputDone(int /*i*/)
 {
-	//nothing to do
-	if (input_done_) return;
-
-	//start timer to regularly check if all jobs are processed
-	input_done_ = true;
-	connect(&timer_done_, SIGNAL(timeout()), this, SLOT(checkDone()));
-	timer_done_.start(100);
-
-    QTextStream(stdout) << "Reading input done" << Qt::endl;
-}
-
-void ThreadCoordinator::checkDone()
-{
-    if (params_.debug) QTextStream(stdout) << "ThreadCoordinator::checkDone()" << Qt::endl;
-
-	//check if all jobs are done
-	for (int i=0; i<job_pool_.count(); ++i)
+	// A job returns to the reader only after its output has been written.
+	++finished_jobs_;
+	if (finished_jobs_==1) QTextStream(stdout) << "Reading input done" << Qt::endl;
+	if (finished_jobs_==job_pool_.size())
 	{
-		if (job_pool_[i].chunk_nr!=-1) return;
+		QTextStream(stdout) << "Annotation jobs finished" << Qt::endl;
+		emit finished();
 	}
-
-	//done > stop timer to prevent it from fireing again
-	timer_done_.stop();
-
-    QTextStream(stdout) << "Annotation jobs finished" << Qt::endl;
-
-	emit finished();
 }

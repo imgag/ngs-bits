@@ -1,0 +1,16 @@
+##gff-version 3
+14	.	gene	100	804	.	+	.	ID=gene:G1;Name=G1;gene_id=G1
+14	.	mRNA	100	804	.	+	.	ID=transcript:T1;Parent=gene:G1;biotype=protein_coding;tag=gencode_basic;transcript_id=T1;version=1
+14	.	CDS	100	200	.	+	0	Parent=transcript:T1
+14	.	CDS	340	804	.	+	0	Parent=transcript:T1
+###
+14	.	gene	101	803	.	-	.	ID=gene:G2;Name=G2;gene_id=G2
+14	.	mRNA	101	803	.	-	.	ID=transcript:T2;Parent=gene:G2;biotype=protein_coding;tag=gencode_basic;transcript_id=T2;version=1
+14	.	CDS	101	200	.	-	0	Parent=transcript:T2
+14	.	CDS	340	803	.	-	0	Parent=transcript:T2
+###
+14	.	gene	102	802	.	+	.	ID=gene:G3;Name=G3;gene_id=G3
+14	.	mRNA	102	802	.	+	.	ID=transcript:T3;Parent=gene:G3;biotype=protein_coding;tag=gencode_basic;transcript_id=T3;version=1
+14	.	CDS	102	200	.	+	0	Parent=transcript:T3
+14	.	CDS	340	802	.	+	0	Parent=transcript:T3
+###

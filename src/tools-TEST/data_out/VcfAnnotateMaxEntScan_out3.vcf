@@ -1,0 +1,18 @@
+##fileformat=VCFv4.2
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##INFO=<ID=MES,Number=1,Type=String,Description="The MaxEntScan scores. FORMAT: A | separated list of maxentscan_ref&maxentscan_alt&transcript_name items.">
+##INFO=<ID=MES_SWA,Number=1,Type=String,Description="The MaxEntScan SWA scores. FORMAT: A | separated list of maxentscan_ref_donor&maxentscan_alt_donor&maxentscan_donor_comp&maxentscan_ref_acceptor&maxentscan_alt_acceptor&maxentscan_acceptor_comp&transcript_name items.">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	SAMPLE
+chr14	98	.	GTCGC	G	.	.	MES_SWA=-4.84&-7.02&-4.84&3.61&3.94&3.61&T1|-7.95&-6.25&-7.95&-2.29&0.31&-2.29&T2|-4.84&-7.02&-4.84&3.61&3.94&3.61&T3	GT	0/1
+chr14	201	.	t	a	.	.	MES=-20.06&-19.74&T1|-31.47&-31.32&T2|-20.06&-19.74&T3;MES_SWA=-5.51&-4.98&-19.17&-3.00&-3.58&-3.00&T1|-6.49&-6.20&-14.39&-2.04&-0.88&-2.04&T2|-5.51&-4.98&-19.17&-3.00&-3.58&-3.00&T3	GT	0/1
+chr14	215	.	A	C	.	.	MES=-31.47&-32.59&T2;MES_SWA=-12.15&-12.61&-12.15&-3.00&-0.76&-3.00&T1|-2.16&-2.46&-2.16&-3.13&-3.28&-3.13&T2|-12.15&-12.61&-12.15&-3.00&-0.76&-3.00&T3	GT	0/1
+chr14	280	.	G	GTTTGGC	.	.	MES_SWA=-12.94&-9.13&-12.94&0.05&0.19&0.05&T1|-6.64&-4.78&-6.64&-10.76&-10.65&-10.76&T2|-12.94&-9.13&-12.94&0.05&0.19&0.05&T3	GT	0/1
+chr14	338	.	C	A	.	.	DP=123;MES=-18.22&-10.18&T1|-30.49&-22.84&T2|-18.22&-10.18&T3;MES_SWA=5.29&4.59&5.29&-0.12&-2.66&-0.12&T1|-6.49&-15.00&-6.49&-0.14&1.92&-0.14&T2|5.29&4.59&5.29&-0.12&-2.66&-0.12&T3	GT	0/1
+chr14	355	.	TCC	GTA	.	.	MES_SWA=-10.29&4.53&-19.52&6.48&3.82&6.48&T1|-1.84&-0.15&-7.27&0.88&-0.84&-20.73&T2|-10.29&4.53&-19.52&6.48&3.82&6.48&T3	GT	0/1
+chr14	360	.	G	C,T	.	.	.	GT	0/1
+chr14	400	.	T	<DEL>	.	.	.	GT	0/1
+chr14	650	.	G	A	.	.	MES_SWA=-11.51&-7.77&-11.51&&&&T1|-8.39&-8.63&-8.39&&&&T2|-11.51&-7.77&-11.51&&&&T3	GT	0/1
+chr14	660	.	C	A	.	.	MES_SWA=&&&&&&T1|&&&&&&T2|&&&&&&T3	GT	0/1
+chr14	666	.	N	G	.	.	.	GT	0/1
+chr14	850	.	G	A	.	.	.	GT	0/1
