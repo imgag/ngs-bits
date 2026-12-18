@@ -708,7 +708,7 @@ int main(int argc, char **argv)
 						"llm_credentials",
 						QMap<QString, ParamProps>{
 							{"token", ParamProps{ParamProps::ParamCategory::ANY, false, "Secure token to identify the session"}},
-							{"llm_name", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Unique model name from the server's _model setting"}},
+							{"llm_name", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "LLM configuration name, e.g. frontier, frontier1, local or local2"}},
 							{"secret", ParamProps{ParamProps::ParamCategory::POST_URL_ENCODED, false, "Secret known to a client and to the server"}}
 						},
 						RequestMethod::POST,

@@ -1,5 +1,6 @@
 #include "ServerController.h"
 #include "PipelineSettings.h"
+#include <QRegularExpression>
 #include <QUrl>
 #include <QProcess>
 #include <QDir>
@@ -1589,8 +1590,7 @@ HttpResponse ServerController::getLlmCredentials(const HttpRequest& request)
 	const QString token = EndpointManager::getTokenIfAvailable(request);
 	const Session session = SessionManager::getSessionBySecureToken(token);
 	const auto& form = request.getFormUrlEncoded();
-	if (!SessionManager::isValidSession(token) || session.is_for_db_only ||
-		session.random_secret.isEmpty() || form.value("secret") != session.random_secret)
+	if (!SessionManager::isValidSession(token) || session.is_for_db_only || session.random_secret.isEmpty() || form.value("secret") != session.random_secret)
 	{
 		return HttpResponse(ResponseStatus::FORBIDDEN, ContentType::APPLICATION_JSON, "You are not allowed to access this information");
 	}
@@ -1604,7 +1604,7 @@ HttpResponse ServerController::getLlmCredentials(const HttpRequest& request)
 	const QByteArray body = jsonByName(llm_name);
 	if (body.isEmpty())
 	{
-		return HttpResponse(ResponseStatus::NOT_FOUND, ContentType::APPLICATION_JSON, "No unique LLM configuration found for this name");
+		return HttpResponse(ResponseStatus::NOT_FOUND, ContentType::APPLICATION_JSON, "No valid LLM configuration found for this name");
 	}
 
 	BasicResponseData response_data;
@@ -2115,30 +2115,19 @@ void ServerController::importDataToNGSD(NGSD &db, const QString& table_name, con
 
 QByteArray ServerController::jsonByName(const QString &llm_name)
 {
-	QString model = llm_name.trimmed();
-	if (model.isEmpty()) return {};
+	static const QRegularExpression valid_name(R"(\A(?:frontier|local)(?:[1-9][0-9]*)?\z)");
+	const QString name = llm_name.trimmed();
+	if (!valid_name.match(name).hasMatch()) return {};
 
-	static const QRegularExpression model_key(R"(\A(llm_(?:frontier|local)(?:[1-9][0-9]*)?)_model\z)");
-	QString prefix;
-	QStringList keys = Settings::allKeys();
-	for (const QString& key : keys)
-	{
-		auto match = model_key.match(key);
-		if (!match.hasMatch() || Settings::string(key, true).trimmed() != model) continue;
+	const QString prefix = "llm_" + name;
+	const QString base_url = Settings::string(prefix + "_base_url", true).trimmed();
+	const QString model = Settings::string(prefix + "_model", true).trimmed();
+	const QUrl url(base_url);
+	if (model.isEmpty() || !url.isValid() || url.host().isEmpty() || url.port() == 0) return {};
+	if (url.scheme() != "http" && url.scheme() != "https") return {};
 
-		// duplicate prefixes are treated as invalid sets of credentials.
-		if (!prefix.isEmpty()) return {};
-		prefix = match.captured(1);
-	}
-	if (prefix.isEmpty()) return {};
-
-	QString host = Settings::string(prefix + "_host", true).trimmed();
-	QString port = Settings::string(prefix + "_port", true).trimmed();
-	if (host.isEmpty() || port.toUShort() == 0) return {};
-
-	QJsonObject credentials{
-		{"host", host},
-		{"port", port},
+	const QJsonObject credentials{
+		{"base_url", base_url},
 		{"model", model},
 		{"api_key", Settings::string(prefix + "_api_key", true)}
 	};

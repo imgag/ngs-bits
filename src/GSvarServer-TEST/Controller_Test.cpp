@@ -192,20 +192,27 @@ private:
 		{
 			return QJsonDocument::fromJson(ServerController::jsonByName(name)).object();
 		};
-		const QJsonObject frontier = credentials("provider/chat:latest");
-		I_EQUAL(frontier.size(), 4);
-		S_EQUAL(frontier.value("host").toString(), "api.example.org");
-		S_EQUAL(frontier.value("port").toString(), "443");
+		const QJsonObject frontier = credentials("frontier");
+		I_EQUAL(frontier.size(), 3);
+		S_EQUAL(frontier.value("base_url").toString(), "https://api.example.org/proxy/");
 		S_EQUAL(frontier.value("model").toString(), "provider/chat:latest");
 		S_EQUAL(frontier.value("api_key").toString(), "test-\"key\"");
-		// The value of llm_frontier2_model happens to match another configuration's prefix.
-		S_EQUAL(credentials("frontier1").value("api_key").toString(), "second-key");
-		S_EQUAL(credentials("offline").value("host").toString(), "localhost");
-		IS_TRUE(credentials("offline").value("api_key") == QJsonValue(""));
-		S_EQUAL(credentials("another-offline").value("api_key").toString(), "another-key");
 
-		for (const QString& name : QStringList{"", "unknown", "shared-model", "frontier", "frontier2", "local", "llm_local12", "invalid-port", "unrelated"})
-		{			
+		// Two configurations can share a model, and a model can match another configuration's name.
+		S_EQUAL(credentials("frontier1").value("api_key").toString(), "first-key");
+		S_EQUAL(credentials("local1").value("api_key").toString(), "private-key");
+		S_EQUAL(credentials("frontier2").value("model").toString(), "frontier1");
+		S_EQUAL(credentials("frontier2").value("api_key").toString(), "second-key");
+		S_EQUAL(credentials("local").value("base_url").toString(), "http://localhost:11434");
+		IS_TRUE(credentials("local").value("api_key") == QJsonValue(""));
+		S_EQUAL(credentials(" local12 ").value("api_key").toString(), "another-key");
+
+		const QStringList invalid_names{
+			"", "other", "shared-model", "provider/chat:latest", "offline", "llm_local12",
+			"local0", "local01", "local2", "frontier3", "local13", "local14"
+		};
+		for (const QString& name : invalid_names)
+		{
 			IS_TRUE(ServerController::jsonByName(name).isEmpty());
 		}
 	}
@@ -226,7 +233,7 @@ private:
 		HttpRequest request;
 		request.setMethod(RequestMethod::POST);
 		request.setContentType(ContentType::APPLICATION_X_WWW_FORM_URLENCODED);
-		request.setFormUrlEncoded({{"llm_name", "offline"}, {"secret", db_secret}});
+		request.setFormUrlEncoded({{"llm_name", "local"}, {"secret", db_secret}});
 		I_EQUAL(ServerController::getLlmCredentials(request).getStatusCode(), 403);
 		// Neither the database session nor its secret paired with the user token is valid here.
 		request.setUrlParams({{"token", db_token}});
@@ -236,14 +243,14 @@ private:
 		SessionManager::removeSession(db_token);
 		request.setFormUrlEncoded({{"secret", user_secret}});
 		I_EQUAL(ServerController::getLlmCredentials(request).getStatusCode(), 400);
-		request.addFormUrlEncoded("llm_name", "frontier");
+		request.addFormUrlEncoded("llm_name", "provider%2Fchat%3Alatest");
 		I_EQUAL(ServerController::getLlmCredentials(request).getStatusCode(), 404);
-		request.setFormUrlEncoded({{"llm_name", "provider%2Fchat%3Alatest"}, {"secret", user_secret}});
+		request.setFormUrlEncoded({{"llm_name", "frontier"}, {"secret", user_secret}});
 		const HttpResponse response = ServerController::getLlmCredentials(request);
 		I_EQUAL(response.getStatusCode(), 200);
 		IS_TRUE(response.getHeaders().contains("Content-Type: application/json"));
 		IS_TRUE(response.getHeaders().contains("Cache-Control: no-store"));
-		S_EQUAL(response.getPayload(), ServerController::jsonByName("provider/chat:latest"));
+		S_EQUAL(response.getPayload(), ServerController::jsonByName("frontier"));
 
 		session.login_time = session.login_time.addSecs(-7200);
 		SessionManager::addNewSession(session);

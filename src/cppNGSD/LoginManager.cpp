@@ -371,33 +371,33 @@ QString LoginManager::genlabPassword()
 	return genlab_password;
 }
 
-LlmClient::Config LoginManager::getLlmConfig(QString model)
+LlmClient::Config LoginManager::getLlmConfig(QString llm_name)
 {
 	LoginManager& manager = instance();
 	if (!active() || manager.user_token_.isEmpty()) THROW(ProgrammingException, "LLM credentials require a GSvarServer session");
 
-	model = model.trimmed();
-	if (model.isEmpty()) THROW(ArgumentException, "An LLM model name is required");
+	llm_name = llm_name.trimmed();
+	if (llm_name.isEmpty()) THROW(ArgumentException, "An LLM configuration name is required");
 
-	//cached > server from cache
-	if (manager.llm_credentials_.contains(model)) return manager.llm_credentials_[model];
+	//return cached credentials if available
+	if (manager.llm_credentials_.contains(llm_name)) return manager.llm_credentials_[llm_name];
 
 	//not cached > query GSvarServer
 	QString token = manager.user_token_;
 	HttpHeaders headers{{"Content-Type", "application/x-www-form-urlencoded"}, {"Accept", "application/json"}};
-	QString form = "token=" + token + "&secret=" + userSecret() + "&llm_name=" + QUrl::toPercentEncoding(model);
+	QString form = "token=" + token + "&secret=" + userSecret() + "&llm_name=" + QUrl::toPercentEncoding(llm_name);
 	QByteArray response = sendPostApiRequest("llm_credentials", form, headers);
 	if (response.isEmpty()) THROW(NetworkException, "Could not retrieve LLM credentials");
 
 	//create output
 	LlmClient::Config output;
 	const QJsonObject json = QJsonDocument::fromJson(response).object();
-	output.base_url = "http://" + json.value("host").toString().trimmed() + ":" + json.value("port").toString().trimmed(); //TODO Marc: remove hard-coded "https:" after refactoring by Alexandr
+	output.base_url = json.value("base_url").toString().trimmed();
 	output.api_key = json.value("api_key").toString().trimmed().toUtf8();
 	output.model = json.value("model").toString();
 
 	//add to cache
-	manager.llm_credentials_.insert(model, output);
+	manager.llm_credentials_.insert(llm_name, output);
 
 	return output;
 }

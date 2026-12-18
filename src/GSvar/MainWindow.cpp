@@ -1872,7 +1872,7 @@ void MainWindow::aiDivaScore()
 		}
 
 		//perform LLM query
-		LlmClient::Config config = LoginManager::getLlmConfig("llama31-8b-tuned"); //TODO Alexandr change from model name to unique settings key. And refactor from host/port to base URL.
+		LlmClient::Config config = LoginManager::getLlmConfig("local");
 		aiDivaMeta model(config);
 		//TODO Marc
 

@@ -66,8 +66,8 @@ public:
 	static QString genlabUser();
 	static QString genlabPassword();
 
-	//Fetches LLM credentials from GSvar server (caches them).
-	static LlmClient::Config getLlmConfig(QString model);
+	//Fetches and caches LLM credentials by configuration name (e.g. local or frontier1).
+	static LlmClient::Config getLlmConfig(QString llm_name);
 
 	//Checks if the logged-in user has one of the given roles. If not, an exception is thrown.
 	static void checkRoleIn(QStringList roles);
