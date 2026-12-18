@@ -6,6 +6,7 @@
 #include "cppNGSD_global.h"
 #include "HttpRequestHandler.h"
 #include "NGSD.h"
+#include "LlmClient.h"
 
 struct LlmCredentials
 {
@@ -65,10 +66,8 @@ public:
 	static QString genlabUser();
 	static QString genlabPassword();
 
-	//Fetches LLM credentials for the current user session.
-	static LlmCredentials getLlmCredentials(const QString& model_name);
-	//Parses a GSvarServer response and verifies that it matches the requested model.
-	static LlmCredentials parseLlmCredentials(const QByteArray& response, const QString& expected_model);
+	//Fetches LLM credentials from GSvar server (caches them).
+	static LlmClient::Config getLlmConfig(QString model);
 
 	//Checks if the logged-in user has one of the given roles. If not, an exception is thrown.
 	static void checkRoleIn(QStringList roles);
@@ -94,7 +93,7 @@ private:
 	//Token for requesting database credentials
 	QString db_token_;
 	//Cached LLM credentials (populated one entry at a time)
-	QHash<QString, LlmCredentials> llm_credentials_;
+	QHash<QString, LlmClient::Config> llm_credentials_;
 
 	//NGSD info
 	QString ngsd_host_name_;

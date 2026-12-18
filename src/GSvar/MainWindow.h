@@ -471,6 +471,8 @@ public slots:
 
 	///Rank variants by GSvar score.
 	void variantRanking();
+	///Rank variants by GSvar score using a specific algorithm.
+	void variantRanking(QString algorithm);
 
 	///Clears somatic report settings
 	void clearSomaticReportSettings(QString ps_id_in_other_widget);

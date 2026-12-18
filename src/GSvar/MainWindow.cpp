@@ -140,7 +140,7 @@
 #include "Background/PingWorker.h"
 #include "AboutDialog.h"
 #include "AnalysisTimePlot.h"
-#include "LlmClient.h"
+#include "aiDivaMeta.h"
 
 MainWindow::MainWindow(QWidget *parent)
         : QMainWindow(parent)
@@ -547,27 +547,6 @@ void MainWindow::userSpecificDebugFunction()
 {
 	QElapsedTimer timer;
 	timer.start();
-
-	// LLAMA
-	LlmClient::Config llm_config;
-	llm_config.model =  "llama31-8b-tuned";
-	LlmCredentials credentials = LoginManager::getLlmCredentials(llm_config.model);
-	Log::info("LLM host: " + credentials.host);
-	llm_config.base_url="http://"+credentials.host+":"+QString::number(credentials.port)+"/v1";
-	llm_config.api_key=credentials.api_key;
-	LlmClient llm_client = LlmClient(llm_config);
-	LlmClient::Response llm_results = llm_client.query("Write a short definition of a LLM");
-	Log::info(llm_results.text);
-
-	// GPT
-	llm_config.model =  "gpt-6-sol";
-	credentials = LoginManager::getLlmCredentials(llm_config.model);
-	Log::info("LLM host: " + credentials.host);
-	llm_config.base_url="https://"+credentials.host+":"+QString::number(credentials.port)+"/v1";
-	llm_config.api_key=credentials.api_key;
-	llm_client = LlmClient(llm_config);
-	llm_results = llm_client.query("Write a short definition of a LLM");
-	Log::info(llm_results.text);
 
 	try
 	{
@@ -1811,7 +1790,7 @@ void MainWindow::aiDivaScore()
 	if (!ClientHelper::isClientServerMode()) return;
 
 	//init
-	QString title = "Ranking variants with aiDIVA";
+	QString title = "aiDIVA ranking";
 
 	try
 	{
@@ -1823,11 +1802,13 @@ void MainWindow::aiDivaScore()
 		if (phenotypes.isEmpty()) return;
 
 		//show progress dialog
-		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking, it may take several minutes, please wait", 0, 1, false);
+		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking, it may take up to several minutes. Please be patient!", 0, 3, false);
 
-		QElapsedTimer aidiva_timer;
-		aidiva_timer.start();
-		Log::info("Calling aiDIVA endpoint");
+		//---------- Step 1: HPO-specific aiDIVA ranking ----------
+
+		QElapsedTimer timer;
+		timer.start();
+		Log::info("Calling aiDIVA endpoint on GSvarServer");
 
 		//call GSverServer end-point
 		HttpHeaders add_headers;
@@ -1857,7 +1838,45 @@ void MainWindow::aiDivaScore()
 		ui_.filters->reset(true);
 		ui_.filters->setFilter("aiDIVA score/rank");
 
-		Log::perf("Processing aiDIVA API call took:", aidiva_timer);
+		Log::perf("HPO-specific aiDIVA ranking took:", timer);
+		timer.restart();
+
+		dlg->setValue(1);
+
+		//---------- Step 2: GSvar ranking (if not done yet) ----------
+		variantRanking("GSvar_v2_dominant"); //TODO Marc v3 model
+
+		Log::perf("GSvar ranking took:", timer);
+		timer.restart();
+
+		dlg->setValue(2);
+
+		//---------- Step 3: LLM meta model ----------
+
+		//get top 20 variants of each model
+		int i_gsvar = variants_.annotationIndexByName("GSvar_rank");
+		int i_aidiva = variants_.annotationIndexByName("aiDIVA_rank");
+		for(int i=0; i<variants_.count(); ++i)
+		{
+			const Variant& v = variants_[i];
+			QString gsvar_rank = v.annotations()[i_gsvar].trimmed();
+			if (Helper::isNumeric(gsvar_rank) && gsvar_rank.toInt()<15)
+			{
+				//TODO Marc
+			}
+			QString aidiva_rank = v.annotations()[i_aidiva].trimmed();
+			if (Helper::isNumeric(aidiva_rank) && aidiva_rank.toInt()<15)
+			{
+				//TODO Marc
+			}
+		}
+
+		//perform LLM query
+		LlmClient::Config config = LoginManager::getLlmConfig("llama31-8b-tuned"); //TODO Alexandr change from model name to unique settings key. And refactor from host/port to base URL.
+		aiDivaMeta model(config);
+		//TODO Marc
+
+		Log::perf("LLM query took:", timer);
 	}
 	catch (Exception& e)
 	{		
@@ -6938,11 +6957,16 @@ void MainWindow::variantRanking()
 
 	//init
 	QString algorithm = sender()->objectName();
-	QString title = "Ranking variants with algorithm '" + algorithm + "'";
-	NGSD db;
+	variantRanking(algorithm);
+}
 
+void MainWindow::variantRanking(QString algorithm)
+{
+	QString title = "Ranking variants with algorithm '" + algorithm + "'";
 	try
 	{
+		NGSD db;
+
 		//create phenotype list
 		QHash<Phenotype, BedFile> phenotype_rois;
 		PhenotypeList phenotypes = getPhenotypeList(title);
@@ -6982,6 +7006,7 @@ void MainWindow::variantRanking()
 	{
 		QMessageBox::warning(this, title, "An error occurred:\n" + e.message());
 	}
+
 }
 
 void MainWindow::clearSomaticReportSettings(QString ps_id_in_other_widget)

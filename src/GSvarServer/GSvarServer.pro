@@ -16,7 +16,6 @@ CONFIG -= app_bundle
 DEFINES += QT_DEPRECATED_WARNINGS
 
 SOURCES += \
-        LlmCredentials.cpp \
         QueuingEngineController.cpp \
         QueuingEngineControllerGeneric.cpp \
         QueuingEngineControllerSge.cpp \
@@ -33,7 +32,6 @@ else: unix:!android: target.path = /opt/$${TARGET}/bin
 !isEmpty(target.path): INSTALLS += target
 
 HEADERS += \
-    LlmCredentials.h \
     QueuingEngineController.h \
     QueuingEngineControllerGeneric.h \
     QueuingEngineControllerSge.h \

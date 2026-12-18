@@ -1,5 +1,4 @@
 #include "ServerController.h"
-#include "LlmCredentials.h"
 #include "PipelineSettings.h"
 #include <QUrl>
 #include <QProcess>
@@ -1602,7 +1601,7 @@ HttpResponse ServerController::getLlmCredentials(const HttpRequest& request)
 		return HttpResponse(ResponseStatus::BAD_REQUEST, ContentType::APPLICATION_JSON, "An LLM name is required");
 	}
 
-	const QByteArray body = LlmCredentials::jsonByName(llm_name);
+	const QByteArray body = jsonByName(llm_name);
 	if (body.isEmpty())
 	{
 		return HttpResponse(ResponseStatus::NOT_FOUND, ContentType::APPLICATION_JSON, "No unique LLM configuration found for this name");
@@ -2112,6 +2111,38 @@ void ServerController::importDataToNGSD(NGSD &db, const QString& table_name, con
 	query.prepare(QString("INSERT INTO %1 (%2) VALUES (%3)").arg(table_name, column_names.join(", "), placeholders.join(", ")));
 	for (int i = 0; i < bound_values.size(); ++i) query.addBindValue(bound_values[i]);
 	query.exec();
+}
+
+QByteArray ServerController::jsonByName(const QString &llm_name)
+{
+	QString model = llm_name.trimmed();
+	if (model.isEmpty()) return {};
+
+	static const QRegularExpression model_key(R"(\A(llm_(?:frontier|local)(?:[1-9][0-9]*)?)_model\z)");
+	QString prefix;
+	QStringList keys = Settings::allKeys();
+	for (const QString& key : keys)
+	{
+		auto match = model_key.match(key);
+		if (!match.hasMatch() || Settings::string(key, true).trimmed() != model) continue;
+
+		// duplicate prefixes are treated as invalid sets of credentials.
+		if (!prefix.isEmpty()) return {};
+		prefix = match.captured(1);
+	}
+	if (prefix.isEmpty()) return {};
+
+	QString host = Settings::string(prefix + "_host", true).trimmed();
+	QString port = Settings::string(prefix + "_port", true).trimmed();
+	if (host.isEmpty() || port.toUShort() == 0) return {};
+
+	QJsonObject credentials{
+		{"host", host},
+		{"port", port},
+		{"model", model},
+		{"api_key", Settings::string(prefix + "_api_key", true)}
+	};
+	return QJsonDocument(credentials).toJson(QJsonDocument::Compact);
 }
 
 HttpResponse ServerController::createStaticFolderResponse(const QString path, const HttpRequest& request)

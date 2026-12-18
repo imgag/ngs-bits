@@ -11,63 +11,62 @@ aiDivaMeta::aiDivaMeta(const LlmClient::Config& config)
 {
 }
 
-QJsonObject aiDivaMeta::inputObject(const QString& sex, double age, const PhenotypeList& phenotypes, const VariantList& variants, const QString& sample)
+QJsonObject aiDivaMeta::inputObject(const QString& sex, int age, const PhenotypeList& phenotypes, const VariantList& variants)
 {
+	//check input
 	QString normalized_sex = sex.trimmed().toLower();
 	if (normalized_sex!="male" && normalized_sex!="female" && normalized_sex!="unknown") THROW(ArgumentException, "Sex must be male, female or unknown");
-	if (!std::isfinite(age) || age<0) THROW(ArgumentException, "Age must be a non-negative number of years");
+
+	if (age<0 || age>150) THROW(ArgumentException, "Age must be between 0 and 150!");
+
 	QJsonArray terms;
 	for (const Phenotype& phenotype : phenotypes)
 	{
-		if (phenotype.name().trimmed().isEmpty()) THROW(ArgumentException, "Phenotype names are required");
-		terms.append(QString::fromUtf8(phenotype.name()));
+		QString name = phenotype.name().trimmed();
+		if (name.isEmpty()) continue;
+
+		terms.append(name);
 	}
-	if (terms.isEmpty()) THROW(ArgumentException, "At least one phenotype is required");
-	const int consequence_column = variants.annotationIndexByName("coding_and_splicing");
-	const SampleHeaderInfo samples = variants.getSampleHeader();
-	int genotype_column = -1;
-	if (!sample.isEmpty()) genotype_column = samples.infoByID(sample).column_index;
-	else if (samples.size()==1) genotype_column = samples.first().column_index;
-	else
-	{
-		const QList<int> affected = samples.sampleColumns(true);
-		if (affected.size()!=1) THROW(ArgumentException, "Specify the patient sample for a variant list with multiple affected samples or no affected sample");
-		genotype_column = affected.first();
-	}
-	if (genotype_column<0) THROW(ArgumentException, "A germline genotype column is required");
+	if (terms.isEmpty()) THROW(ArgumentException, "At least one HPO phenotype is required");
+
+	//get column indices
+	int consequence_column = variants.annotationIndexByName("coding_and_splicing");
+	int genotype_column = variants.getSampleHeader().infoByStatus(true).column_index;
+
+	//create JSON
 	QJsonArray candidates;
 	for (int i=0; i<variants.count(); ++i)
 	{
 		const Variant& variant = variants[i];
-		if (genotype_column>=variant.annotations().size() || consequence_column>=variant.annotations().size()) THROW(ArgumentException, "Variant annotations are incomplete");
-		const QByteArray gt = variant.annotations()[genotype_column].trimmed();
-		if (gt=="wt" || gt.isEmpty() || gt=="n/a" || gt=="./." || gt==".") continue;
+		if (genotype_column>=variant.annotations().size() || consequence_column>=variant.annotations().size()) THROW(ArgumentException, "Genotype column of coding_and_splicing column not for for variant " + variant.toString());
+
 		QString genotype;
+		QByteArray gt = variant.annotations()[genotype_column].trimmed();
 		if (gt=="het") genotype = "heterozygous";
 		else if (gt=="hom") genotype = "homozygous";
 		else if (gt=="hemi") genotype = "hemizygous";
 		else THROW(ArgumentException, "Unsupported patient genotype: " + gt);
-		//Deduplicate transcripts within each variant, preserving separate variants in the same gene.
-		QSet<QByteArray> seen;
+
+		//determine max consequence transcript //TODO for each gene?
 		const auto transcripts = variant.transcriptAnnotations(consequence_column);
-		if (transcripts.isEmpty()) THROW(ArgumentException, "Candidate variant has no transcript consequences");
-		for (const VariantTranscript& transcript : transcripts)
-		{
-			if (transcript.gene.isEmpty() || transcript.type.isEmpty()) THROW(ArgumentException, "Candidate gene and consequence are required");
-			const QByteArray key = transcript.gene + ':' + transcript.type;
-			if (seen.contains(key)) continue;
-			seen.insert(key);
-			QString type = QString::fromUtf8(transcript.type);
-			type.replace('_', ' ');
-			candidates.append(QJsonObject{{"gene", QString::fromUtf8(transcript.gene)}, {"variant_type", type}, {"genotype", genotype}});
-		}
+		if (transcripts.isEmpty()) THROW(ArgumentException, "Candidate variant has no transcript consequences: " + variant.toString());
+		auto max = std::max_element(transcripts.cbegin(), transcripts.cend(),
+								   [&](const VariantTranscript& a, const VariantTranscript& b)
+								   {
+									   return a.impact < b.impact;
+								   });
+
+		QString type = QString::fromUtf8(max->type);
+		type.replace('_', ' ');
+		candidates.append(QJsonObject{{"gene", QString::fromUtf8(max->gene)}, {"variant_type", type}, {"genotype", genotype}});
 	}
 	return {{"patient", QJsonObject{{"age", age}, {"sex", normalized_sex}}}, {"phenotypes", terms}, {"candidate_genes", candidates}};
 }
 
-QJsonObject aiDivaMeta::rank(const QString& sex, double age, const PhenotypeList& phenotypes, const VariantList& variants, const QString& sample) const
+QJsonObject aiDivaMeta::rank(const QString& sex, int age, const PhenotypeList& phenotypes, const VariantList& variants) const
 {
-	const QJsonObject input = inputObject(sex, age, phenotypes, variants, sample);
+	const QJsonObject input = inputObject(sex, age, phenotypes, variants);
+
 	QSet<QString> genes;
 	for (const QJsonValue& candidate : input.value("candidate_genes").toArray()) genes.insert(candidate.toObject().value("gene").toString());
 	if (genes.size()<3) THROW(ArgumentException, "The aiDIVA prompt requires at least three distinct candidate genes");
@@ -99,3 +98,6 @@ QJsonObject aiDivaMeta::rank(const QString& sex, double age, const PhenotypeList
 	}
 	return result;
 }
+
+//TODO Marc: handle comp-het?
+//TODO Marc: add exon/intron number or cDNA bin!?

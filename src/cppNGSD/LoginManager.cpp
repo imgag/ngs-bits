@@ -371,41 +371,35 @@ QString LoginManager::genlabPassword()
 	return genlab_password;
 }
 
-LlmCredentials LoginManager::parseLlmCredentials(const QByteArray& response, const QString& expected_model)
-{
-	const QJsonObject json = QJsonDocument::fromJson(response).object();
-	const QString host = json.value("host").toString().trimmed();
-	const quint16 port = json.value("port").toString().toUShort();
-	const QString model = json.value("model").toString();
-	if (host.isEmpty() || port == 0 || model.isEmpty() || model != expected_model || !json.value("api_key").isString())
-	{
-		THROW(FileParseException, "Invalid LLM credentials received from GSvarServer");
-	}
-	return {host, port, model, json.value("api_key").toString().toUtf8()};
-}
-
-LlmCredentials LoginManager::getLlmCredentials(const QString& model_name)
+LlmClient::Config LoginManager::getLlmConfig(QString model)
 {
 	LoginManager& manager = instance();
-
 	if (!active() || manager.user_token_.isEmpty()) THROW(ProgrammingException, "LLM credentials require a GSvarServer session");
-	QString model = model_name.trimmed();
+
+	model = model.trimmed();
 	if (model.isEmpty()) THROW(ArgumentException, "An LLM model name is required");
 
-	const auto cached = manager.llm_credentials_.constFind(model);
-	if (cached != manager.llm_credentials_.constEnd()) return cached.value();
+	//cached > server from cache
+	if (manager.llm_credentials_.contains(model)) return manager.llm_credentials_[model];
 
+	//not cached > query GSvarServer
 	QString token = manager.user_token_;
-	QString secret = userSecret();
 	HttpHeaders headers{{"Content-Type", "application/x-www-form-urlencoded"}, {"Accept", "application/json"}};
-	QString form = "token=" + token + "&secret=" + secret + "&llm_name=" + QUrl::toPercentEncoding(model);
+	QString form = "token=" + token + "&secret=" + userSecret() + "&llm_name=" + QUrl::toPercentEncoding(model);
 	QByteArray response = sendPostApiRequest("llm_credentials", form, headers);
-	if (manager.user_token_ != token) THROW(AccessDeniedException, "The session changed while requesting LLM credentials");
 	if (response.isEmpty()) THROW(NetworkException, "Could not retrieve LLM credentials");
 
-	LlmCredentials credentials = parseLlmCredentials(response, model);
-	manager.llm_credentials_.insert(model, credentials);
-	return credentials;
+	//create output
+	LlmClient::Config output;
+	const QJsonObject json = QJsonDocument::fromJson(response).object();
+	output.base_url = "http://" + json.value("host").toString().trimmed() + ":" + json.value("port").toString().trimmed(); //TODO Marc: remove hard-coded "https:" after refactoring by Alexandr
+	output.api_key = json.value("api_key").toString().trimmed().toUtf8();
+	output.model = json.value("model").toString();
+
+	//add to cache
+	manager.llm_credentials_.insert(model, output);
+
+	return output;
 }
 
 void LoginManager::checkRoleIn(QStringList roles)

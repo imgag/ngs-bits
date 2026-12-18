@@ -42,11 +42,7 @@ private:
 		S_EQUAL(genes[2].toObject().value("genotype").toString(), "hemizygous");
 		IS_THROWN(ArgumentException, aiDivaMeta::inputObject("female", -1, phenotypes(), list));
 		IS_THROWN(ArgumentException, aiDivaMeta::inputObject("invalid", 28, phenotypes(), list));
-		list.addCommentLine("##SAMPLE=<ID=sibling,Status=affected>");
-		list.addAnnotation("sibling", "Genotype", "wt");
-		IS_THROWN(ArgumentException, aiDivaMeta::inputObject("female", 28, phenotypes(), list));
-		I_EQUAL(aiDivaMeta::inputObject("female", 28, phenotypes(), list, "sibling").value("candidate_genes").toArray().size(), 0);
-		I_EQUAL(aiDivaMeta::inputObject("female", 28, phenotypes(), list, "patient").value("candidate_genes").toArray().size(), 3);
+		I_EQUAL(aiDivaMeta::inputObject("female", 28, phenotypes(), list).value("candidate_genes").toArray().size(), 3);
 	}
 
 	TEST_METHOD(request_and_response_validation)
@@ -63,7 +59,7 @@ private:
 			payload = QJsonDocument::fromJson(request.body()).object();
 			return QHttpServerResponse(QJsonObject{{"choices", QJsonArray{QJsonObject{{"message", QJsonObject{{"content", completion}}}, {"finish_reason", finish_reason}}}}});
 		});
-		aiDivaMeta meta({QUrl(QString("http://127.0.0.1:%1/v1").arg(listener.serverPort())), "test-model", {}, {}, 3000});
+		aiDivaMeta meta({QUrl(QString("http://127.0.0.1:%1/").arg(listener.serverPort())), "test-model", {}, {}, 3000});
 		I_EQUAL(meta.rank("female", 28, phenotypes(), variants()).value("ranked_genes").toArray().size(), 3);
 		S_EQUAL(payload.value("model").toString(), "test-model");
 		I_EQUAL(payload.value("max_completion_tokens").toInt(), 3000);

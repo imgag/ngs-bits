@@ -129,6 +129,9 @@ public:
 
 	/// Inserts new data into a specific table in NGSD (needed for the data import / batch import functionality)
 	static void importDataToNGSD(NGSD& db, const QString& table_name, const QHash<QString, QVariant>& values);
+
+	///Creates JSON for LLM end-point
+	static QByteArray jsonByName(const QString& llm_name);
 private:
 	/// Find file/folder name corresponding to the id from a temporary URL
 	static QString findPathForTempUrl(QList<QString> path_parts);

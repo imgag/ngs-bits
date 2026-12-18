@@ -23,14 +23,12 @@ INCLUDEPATH += $$PWD/../GSvarServer
 INCLUDEPATH += $$PWD/../cppTFW
 
 HEADERS += \
-    ../GSvarServer/LlmCredentials.h \
     ../GSvarServer/ServerController.h \
     ../GSvarServer/XmlImportValidator.h
 
 SOURCES += \
     Controller_Test.cpp \
     ServerIntegration_Test.cpp \
-    ../GSvarServer/LlmCredentials.cpp \
     ../GSvarServer/ServerController.cpp \
     ../GSvarServer/XmlImportValidator.cpp \
     main.cpp

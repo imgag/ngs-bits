@@ -1,5 +1,4 @@
 #include "TestFramework.h"
-#include "LlmCredentials.h"
 #include "ServerController.h"
 #include "XmlImportValidator.h"
 #include "ServerHelper.h"
@@ -191,7 +190,7 @@ private:
 		LlmTestSettings settings;
 		const auto credentials = [](const QString& name)
 		{
-			return QJsonDocument::fromJson(LlmCredentials::jsonByName(name)).object();
+			return QJsonDocument::fromJson(ServerController::jsonByName(name)).object();
 		};
 		const QJsonObject frontier = credentials("provider/chat:latest");
 		I_EQUAL(frontier.size(), 4);
@@ -207,7 +206,7 @@ private:
 
 		for (const QString& name : QStringList{"", "unknown", "shared-model", "frontier", "frontier2", "local", "llm_local12", "invalid-port", "unrelated"})
 		{			
-			IS_TRUE(LlmCredentials::jsonByName(name).isEmpty());
+			IS_TRUE(ServerController::jsonByName(name).isEmpty());
 		}
 	}
 
@@ -244,7 +243,7 @@ private:
 		I_EQUAL(response.getStatusCode(), 200);
 		IS_TRUE(response.getHeaders().contains("Content-Type: application/json"));
 		IS_TRUE(response.getHeaders().contains("Cache-Control: no-store"));
-		S_EQUAL(response.getPayload(), LlmCredentials::jsonByName("provider/chat:latest"));
+		S_EQUAL(response.getPayload(), ServerController::jsonByName("provider/chat:latest"));
 
 		session.login_time = session.login_time.addSecs(-7200);
 		SessionManager::addNewSession(session);
