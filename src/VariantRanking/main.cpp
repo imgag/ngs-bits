@@ -2,6 +2,7 @@
 #include "VariantScores.h"
 #include "NGSD.h"
 #include "Log.h"
+#include "FilterCascade.h"
 
 class ConcreteTool
 	: public ToolBase
@@ -25,6 +26,7 @@ public:
 		addEnum("algorithm", "Algorithm used for ranking.", false, algoriths);
 		//optional
 		addFlag("add_explanation", "Add a third output column with an explanation how that score was calculated.");
+		addFlag("out_ranked_only", "Write only variants with a calculated rank. Scores, ranks and variant order are unchanged.");
 		addFlag("skip_ngsd_classifications", "Do not use variant classifications from NGSD.");
 		addFlag("test", "Uses the test database instead of on the production database.");
 		addFlag("debug", "Adds debug output to STDOUT.");
@@ -49,6 +51,7 @@ public:
 		timer.start();
 		QString in = getInfile("in");
 		VariantList variants;
+		variants.disableStringPooling();
 		variants.load(in);
 		if (debug)
 		{
@@ -106,6 +109,15 @@ public:
 		}
 
 		//store result
+		if (getFlag("out_ranked_only"))
+		{
+			FilterResult ranked(variants.count(), false);
+			for (int i=0; i<variants.count(); ++i)
+			{
+				ranked.flags()[i] = result.ranks[i]>0;
+			}
+			ranked.removeFlagged(variants);
+		}
 		variants.store(getOutfile("out"));
 		if (debug)
 		{

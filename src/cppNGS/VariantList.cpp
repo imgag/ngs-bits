@@ -946,9 +946,12 @@ void VariantList::loadInternal(QString filename, const BedFile* roi, bool invert
 		}
 
 		//Share repeated strings across data structures via Qt implicit sharing.
-		for(int i=3; i<fields.count(); ++i)
+		if (!disable_string_pooling_)
 		{
-			fields[i] = StringPool::get(fields[i]);
+			for(int i=3; i<fields.count(); ++i)
+			{
+				fields[i] = StringPool::get(fields[i]);
+			}
 		}
 
 		append(Variant(chr, start, end, fields[3], fields[4], fields.mid(special_cols), filter_index));

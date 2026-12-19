@@ -387,6 +387,8 @@ public:
 	///If @p invert is given, only variants that fall outside the target regions are loaded.
 	void load(QString filename, const BedFile& roi, bool invert=false);
 	void load(QString filename);
+	///Disables sharing of repeated annotation strings while loading. This reduces load time at the cost of increased memory usage.
+	void disableStringPooling() { disable_string_pooling_ = true; }
 	void loadHeaderOnly(QString filename);
 
 	///Stores the variant list to a file. If filename is empty, writes to STDOUT.
@@ -457,6 +459,7 @@ protected:
 	QList<VariantAnnotationHeader> annotation_headers_;
 	QMap<QString, QString> filters_;
     QVector<Variant> variants_;
+	bool disable_string_pooling_ = false;
 
 	void loadInternal(QString filename, const BedFile* roi = nullptr, bool invert=false, bool header_only=false);
 
