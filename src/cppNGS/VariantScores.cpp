@@ -143,6 +143,9 @@ QByteArrayList VariantScores::prefilters(const Parameters& parameters)
 		filters << "Classification NGSD	action=KEEP	classes=4,5";
 	}
 
+	//Apply after all KEEP filters so annotations cannot rescue variants absent from the patient.
+	filters << "Genotype affected\tgenotypes=het,hom";
+
 	return filters;
 }
 
@@ -298,6 +301,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 		{
 			if (genes_done.contains(transcript.gene)) continue;
 			gene_hits_het[transcript.gene] += 1;
+			genes_done << transcript.gene;
 		}
 	}
 
@@ -366,11 +370,11 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			QByteArrayList hgmd = v.annotations()[i_hgmd].trimmed().split(';');
 			for (const QByteArray& entry : std::as_const(hgmd))
 			{
-				if (entry.contains("DM?"))
+				if (entry.contains("CLASS=DM?"))
 				{
 					hgmd_score = std::max(hgmd_score, 0.3);
 				}
-				else if (entry.contains("DM"))
+				else if (entry.contains("CLASS=DM"))
 				{
 					hgmd_score = std::max(hgmd_score, 0.5);
 				}

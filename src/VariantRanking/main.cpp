@@ -29,7 +29,7 @@ public:
 		addFlag("test", "Uses the test database instead of on the production database.");
 		addFlag("debug", "Adds debug output to STDOUT.");
 
-		changeLog(2026, 11,  2, "Implementation of v3.");
+		changeLog(2027,  1,  1, "Implementation of v3.");
 		changeLog(2023,  5,  5, "Implementation of v2.");
 		changeLog(2020, 11, 20, "Implementation of v1.");
 	}
