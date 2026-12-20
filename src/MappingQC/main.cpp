@@ -36,9 +36,11 @@ public:
 		addFlag("cfdna", "Add additional QC parameters for cfDNA samples. Only supported mit '-roi'.");
 		addInfile("somatic_custom_bed", "Somatic custom region of interest (subpanel of actual roi). If specified, additional depth metrics will be calculated.", true, true);
 		addOutfile("read_qc", "If set, a read QC file in qcML format is created (just like ReadQC/SeqPurge).", true);
+		addInt("threads", "Worker threads for raw read QC. Use 1 for serial processing.", true, 4);
 		addFlag("single_end", "Enable single-end mode. Use for ONT, PacBio and Roche. Illumina single-end data is auto-detected based on paired reads.");
 
 		//changelog
+		changeLog(2026, 12, 20, "Parallelized raw read QC; added the threads parameter.");
 		changeLog(2026,  7,  7, "Added support for short-read single-end (Roche). Renamed long_read parameter to single_end.");
 		changeLog(2023, 11,  8, "Added long_read support.");
 		changeLog(2023,  5, 12, "Added 'read_qc' parameter.");
@@ -64,6 +66,8 @@ public:
 		int min_mapq = getInt("min_mapq");
 		bool debug = getFlag("debug");
 		bool single_end = getFlag("single_end");
+		int threads = getInt("threads");
+		if (threads<1) THROW(CommandLineParsingException, "The number of threads must be positive!");
 		QTextStream debug_stream(stdout);
 
 		// check that just one of roi_file, wgs, rna is set
@@ -83,15 +87,7 @@ public:
 		QString read_qc = getOutfile("read_qc").trimmed();
 		if (!read_qc.isEmpty())
 		{
-			StatisticsReads stats(single_end);
-
-			BamAlignment al;
-			BamReader reader(in, ref_file);
-			reader.skipTags();
-			while (reader.getNextAlignment(al))
-			{
-				stats.update(al);
-			}
+			StatisticsReads stats = StatisticsReads::fromBam(in, ref_file, single_end, threads);
 			QCCollection metrics_raw_data = stats.getResult();
 			metrics_raw_data.storeToQCML(read_qc, QStringList() << in, "");
             if (debug) debug_stream << "Performing raw read QC took: " << Helper::elapsedTime(timer) << Qt::endl;
@@ -194,4 +190,3 @@ int main(int argc, char *argv[])
 	ConcreteTool tool(argc, argv);
 	return tool.execute();
 }
-
