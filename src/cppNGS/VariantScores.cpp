@@ -143,6 +143,9 @@ QByteArrayList VariantScores::prefilters(const Parameters& parameters)
 		filters << "Classification NGSD	action=KEEP	classes=4,5";
 	}
 
+	//Apply after all KEEP filters so annotations cannot rescue variants absent from the patient.
+	filters << "Genotype affected\tgenotypes=het,hom";
+
 	return filters;
 }
 
@@ -298,6 +301,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 		{
 			if (genes_done.contains(transcript.gene)) continue;
 			gene_hits_het[transcript.gene] += 1;
+			genes_done << transcript.gene;
 		}
 	}
 
@@ -366,11 +370,11 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			QByteArrayList hgmd = v.annotations()[i_hgmd].trimmed().split(';');
 			for (const QByteArray& entry : std::as_const(hgmd))
 			{
-				if (entry.contains("DM?"))
+				if (entry.contains("CLASS=DM?"))
 				{
 					hgmd_score = std::max(hgmd_score, 0.3);
 				}
-				else if (entry.contains("DM"))
+				else if (entry.contains("CLASS=DM"))
 				{
 					hgmd_score = std::max(hgmd_score, 0.5);
 				}
@@ -532,10 +536,11 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
+- use HPO<>gene set instead of regions to speed up (make sure to convert both to approved symbols)
+- splicing or impact
 - score by transcript, not by gene
-	- extra score for MANE or relevant transcripts?
-- use HPO<>gene set instead of regions
+	- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)
 - check for recurring variants in top 10 that are not flagged as causal: "13:20763686-20763686 C>-", "1:152285861-152285861 G>A", "14:58899157-58899157 G>-", "1:154574541-154574541 G>C", "16:89613145-89613145 C>T", "7:143048771-143048771 C>T", "2:44539792-44539792 T>C", "1:94517254-94517254 C>G", "1:76226846-76226846 A>G", "17:15134364-15134364 G>A", "16:8905010-8905010 G>A", "11:71152447-71152447 C>T", "22:24919586-24919586 G>A", "6:162206852-162206852 G>A", "1:152280023-152280023 G>A", "12:110034320-110034320 G>A", "8:87656009-87656009 G>-", "7:92132483-92132483 ->A", "7:66459197-66459197 A>G", "19:50365626-50365626 A>G", "2:178879181-178879181 G>A", "22:41574341-41574352 ACCAGTTCCAGC>-", "1:94473807-94473807 C>T", "1:171605478-171605478 G>A", "16:2096239-2096239 G>A", "12:103234271-103234271 G>A", "9:135946919-135946919 ->C", "22:29091857-29091857 G>-", "1:94528142-94528142 A>C", "1:119683231-119683231 A>C", "16:16256935-16256935 G>A", "11:71146886-71146886 C>G", "7:117199645-117199647 TCT>-", "6:110036336-110036336 T>C", "5:82400762-82400762 C>-", "5:148406435-148406435 G>A", "2:1481219-1481219 ->CGGC", "1:45797228-45797228 C>T", "1:155205634-155205634 T>C", "11:126144895-126144895 ->GAGT"
-- add option to write only score/rank/description to speed up scoring
-- check if GZ imput is faster
+- HPO-disease scaling for  OMIM, ClinVar, HGMD
+- HPO-gene scaling by evidence level
 */

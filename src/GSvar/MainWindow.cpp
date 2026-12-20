@@ -312,8 +312,7 @@ MainWindow::MainWindow(QWidget *parent)
 	ui_.report_btn->menu()->addSeparator();
 	ui_.report_btn->menu()->addAction("Transfer somatic data to MTB", this, SLOT(transferSomaticData()) );
 	ui_.vars_ranking->setMenu(new QMenu());
-	ui_.vars_ranking->menu()->addAction("GSvar - dominant model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_dominant");
-	ui_.vars_ranking->menu()->addAction("GSvar - recessive model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_recessive");
+	ui_.vars_ranking->menu()->addAction("GSvar ranking", this, SLOT(variantRanking()))->setObjectName("GSvar_v3");
 	ui_.vars_ranking->menu()->addAction("aiDIVA", this, SLOT(aiDivaScore()));
 	ui_.vars_af_hist->setMenu(new QMenu());
 	ui_.vars_af_hist->menu()->addAction("Show AF histogram (all small variants)", this, SLOT(showAfHistogram_all()));
