@@ -38,6 +38,7 @@ private:
         for (int i=0; i<bases.size(); ++i)
 		{
 			S_EQUAL(bases.data()[i], al.base(i));
+			I_EQUAL(bam_seqi(al.baseData(), i), seq_nt16_table[static_cast<unsigned char>(bases[i])]);
 		}
 
 		//check qualities
@@ -46,6 +47,7 @@ private:
         for (int i=0; i<qualities.size(); ++i)
 		{
 			S_EQUAL(qualities.data()[i], (char)(al.quality(i)+33));
+			I_EQUAL(al.qualityData()[i], al.quality(i));
 		}
 
 		//check CIGAR
@@ -634,8 +636,10 @@ private:
 		IS_THROWN(ProgrammingException, al.bases());
 		IS_THROWN(ProgrammingException, al.base(0));
 		IS_THROWN(ProgrammingException, al.baseIntegers());
+		IS_THROWN(ProgrammingException, al.baseData());
 		IS_THROWN(ProgrammingException, al.qualities());
 		IS_THROWN(ProgrammingException, al.quality(0));
+		IS_THROWN(ProgrammingException, al.qualityData());
 		IS_THROWN(ProgrammingException, al.tag("RG"));
 		IS_THROWN(ProgrammingException, al.tagi("NM"));
 
