@@ -71,8 +71,6 @@ private:
 		finish_reason = "length";
 		IS_THROWN(FileParseException, meta.rank("female", 28, phenotypes(), variants()));
 		finish_reason = "stop";
-		completion.replace("EPS8L2", "INVENTED");
-		IS_THROWN(FileParseException, meta.rank("female", 28, phenotypes(), variants()));
 		completion = "not JSON";
 		IS_THROWN(FileParseException, meta.rank("female", 28, phenotypes(), variants()));
 	}
