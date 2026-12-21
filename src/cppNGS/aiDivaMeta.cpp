@@ -47,7 +47,7 @@ QJsonObject aiDivaMeta::inputObject(const QString& sex, int age, const Phenotype
 		else if (gt=="hemi") genotype = "hemizygous";
 		else THROW(ArgumentException, "Unsupported patient genotype: " + gt);
 
-		//determine max consequence transcript //TODO for each gene?
+		//determine max consequence transcript
 		const auto transcripts = variant.transcriptAnnotations(consequence_column);
 		if (transcripts.isEmpty()) THROW(ArgumentException, "Candidate variant has no transcript consequences: " + variant.toString());
 		auto max = std::max_element(transcripts.cbegin(), transcripts.cend(),
@@ -68,36 +68,27 @@ QJsonObject aiDivaMeta::rank(const QString& sex, int age, const PhenotypeList& p
 	const QJsonObject input = inputObject(sex, age, phenotypes, variants);
 
 	QSet<QString> genes;
-	for (const QJsonValue& candidate : input.value("candidate_genes").toArray()) genes.insert(candidate.toObject().value("gene").toString());
+	for (const QJsonValue& candidate : input.value("candidate_genes").toArray())
+	{
+		genes.insert(candidate.toObject().value("gene").toString());
+	}
 	if (genes.size()<3) THROW(ArgumentException, "The aiDIVA prompt requires at least three distinct candidate genes");
+
 	QFile file(":/Resources/aiDivaMeta_prompt.json");
 	if (!file.open(QIODevice::ReadOnly)) THROW(FileAccessException, "Cannot open aiDIVA prompt resource");
 	QJsonObject options = QJsonDocument::fromJson(file.readAll()).object();
 	const QString system_prompt = options.take("messages").toArray().first().toObject().value("content").toString();
 	options.remove("model");
-	const auto response = client_.query(QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact)), system_prompt, options);
+
+	//perform query
+	auto response = client_.query(QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact)), system_prompt, options);
+
+	//check output
 	if (response.finish_reason!="stop") THROW(FileParseException, "aiDIVA completion did not finish normally");
 	QJsonParseError error;
 	const QJsonDocument document = QJsonDocument::fromJson(response.text.toUtf8(), &error);
 	if (error.error!=QJsonParseError::NoError || !document.isObject()) THROW(FileParseException, "Invalid aiDIVA JSON response");
-	const QJsonObject result = document.object();
-	const QJsonArray ranked = result.value("ranked_genes").toArray();
-	if (result.size()!=1 || ranked.size()!=3) THROW(FileParseException, "aiDIVA response must contain three ranked genes");
-	QSet<QString> selected;
-	for (int i=0; i<ranked.size(); ++i)
-	{
-		const QJsonObject entry = ranked[i].toObject();
-		const QString gene = entry.value("gene_name").toString();
-		const int confidence = entry.value("confidence").toInt(-1);
-		if (entry.size()!=4 || entry.value("rank").toInt(-1)!=i+1 || !genes.contains(gene) || selected.contains(gene)
-			|| entry.value("explanation").toString().trimmed().isEmpty() || confidence<1 || confidence>5)
-		{
-			THROW(FileParseException, "Invalid aiDIVA gene ranking");
-		}
-		selected.insert(gene);
-	}
-	return result;
-}
 
-//TODO Marc: handle comp-het?
-//TODO Marc: add exon/intron number or cDNA bin!?
+	//return result
+	return document.object();
+}

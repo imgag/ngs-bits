@@ -323,6 +323,9 @@ struct CPPNGSDSHARED_EXPORT SampleData
 	QString received_by;
 	QString order_date;
 	QString sampling_date;
+
+	//Returns the age at diagnostics/sampling based on year of birth and sampling/order date. Throws an exception or returns -1 if base data is missing.
+	int ageAtSampling(bool throw_if_failed=true) const;
 };
 
 ///Sample disease information.

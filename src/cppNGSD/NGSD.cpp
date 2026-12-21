@@ -10321,3 +10321,21 @@ AccessPermission stringToAccessPermission(const QString &in)
 
 	THROW(ProgrammingException, "Unhandled access permission type '" + in + "' in stringToType()!");
 }
+
+int SampleData::ageAtSampling(bool throw_if_failed) const
+{
+	bool ok = false;
+	int yob = year_of_birth.trimmed().left(4).toInt(&ok);
+	bool ok2 = false;
+	int sampling = sampling_date.trimmed().right(4).toInt(&ok2);
+	if (!ok2) sampling = received.trimmed().right(4).toInt(&ok2);
+	if (!ok2) sampling = order_date.trimmed().right(4).toInt(&ok2);
+	int age_at_sampling = sampling-yob;
+	if (!ok || !ok2 || age_at_sampling<0 || age_at_sampling>130)
+	{
+		if (!throw_if_failed) return -1;
+		else THROW(Exception, "Age at sampling could not be determined from year of birth and sampling/received/order date!");
+	}
+
+	return age_at_sampling;
+}
