@@ -1872,7 +1872,7 @@ void MainWindow::aiDivaScore()
 		}
 
 		//perform LLM query
-		LlmClient::Config config = LoginManager::getLlmConfig("frontier"); //TODO Marc: rename to "local_aidiva_tuned"
+		LlmClient::Config config = LoginManager::getLlmConfig("local"); //TODO Marc: rename to "local_aidiva_tuned"
 		aiDivaMeta model(config);
 		QJsonObject response2 = model.rank(s_data.gender, s_data.ageAtSampling(), phenotypes, variants);
 		Log::perf("LLM query took:", timer);
