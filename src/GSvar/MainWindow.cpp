@@ -140,6 +140,7 @@
 #include "Background/PingWorker.h"
 #include "AboutDialog.h"
 #include "AnalysisTimePlot.h"
+#include "aiDivaMeta.h"
 
 MainWindow::MainWindow(QWidget *parent)
         : QMainWindow(parent)
@@ -1789,7 +1790,7 @@ void MainWindow::aiDivaScore()
 	if (!ClientHelper::isClientServerMode()) return;
 
 	//init
-	QString title = "Ranking variants with aiDIVA";
+	QString title = "aiDIVA ranking";
 
 	try
 	{
@@ -1800,20 +1801,26 @@ void MainWindow::aiDivaScore()
 		PhenotypeList phenotypes = getPhenotypeList(title);
 		if (phenotypes.isEmpty()) return;
 
-		//show progress dialog
-		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing aiDIVA scoring/ranking, it may take several minutes, please wait", 0, 1, false);
+		NGSD db;
+		QString ps = variants_.getSampleHeader().value(0).name;
+		QString s_id = db.sampleId(ps);
+		SampleData s_data = db.getSampleData(s_id);
 
-		QElapsedTimer aidiva_timer;
-		aidiva_timer.start();
-		Log::info("Calling aiDIVA endpoint");
+		//show progress dialog
+		QSharedPointer<QProgressDialog> dlg = GUIHelper::progressDialog(this, "Performing phenotype-based aiDIVA and GSvar ranking, followed by LLM-based meta analysis.\nThis may take several minutes. Please be patient!", 0, 100, false);
+		QElapsedTimer timer;
+		timer.start();
+
+		//---------- Step 1: HPO-specific aiDIVA ranking ----------
+
+		Log::info("Calling aiDIVA endpoint on GSvarServer");
 
 		//call GSverServer end-point
 		HttpHeaders add_headers;
 		add_headers.insert("Accept", "text/plain");
 		add_headers.insert("Content-type", "application/x-www-form-urlencoded");
-		QByteArray data = "ps_name="+variants_.getSampleHeader().value(0).name.toUtf8()+"&hpo_list="+phenotypes.toString(",", PhenotypeList::ACCESSION).toUtf8();
+		QByteArray data = "ps_name="+ps.toUtf8()+"&hpo_list="+phenotypes.toString(",", PhenotypeList::ACCESSION).toUtf8();
 		ServerReply response = HttpRequestHandler().post(ClientHelper::serverApiUrl() + "aidiva_score?token=" + LoginManager::userToken(), data, add_headers);
-		dlg->setValue(100);
 
 		//reloading the currently opened proccessed sample after the successful file overwrite
 		if (response.status_code==201)
@@ -1831,15 +1838,57 @@ void MainWindow::aiDivaScore()
 		}
 		else THROW(Exception, "aiDIVA annotation failed. The server returned incorrect status code: " + QString::number(response.status_code));
 
-		//update variant list
-		ui_.filters->reset(true);
-		ui_.filters->setFilter("aiDIVA score/rank");
+		Log::perf("HPO-specific aiDIVA ranking took:", timer);
+		timer.restart();
 
-		Log::perf("Processing aiDIVA API call took:", aidiva_timer);
+		dlg->setValue(90);
+
+		//---------- Step 2: GSvar ranking ----------
+
+		variantRanking("GSvar_v2_dominant", phenotypes, false); //TODO Marc v3 model
+
+		Log::perf("GSvar ranking took:", timer);
+		timer.restart();
+
+		dlg->setValue(95);
+
+		//---------- Step 3: LLM meta model ----------
+
+		//get top X variants of each model
+		VariantList variants;
+		variants.copyMetaData(variants_);
+		int top_x = 10;
+		int i_gsvar = variants_.annotationIndexByName("GSvar_rank");
+		int i_aidiva = variants_.annotationIndexByName("aiDIVA_rank");
+		for(int i=0; i<variants_.count(); ++i)
+		{
+			const Variant& v = variants_[i];
+			bool use = false;
+			QString gsvar_rank = v.annotations()[i_gsvar].trimmed();
+			if (Helper::isNumeric(gsvar_rank) && gsvar_rank.toInt()<=top_x) use = true;
+			QString aidiva_rank = v.annotations()[i_aidiva].trimmed();
+			if (Helper::isNumeric(aidiva_rank) && aidiva_rank.toInt()<=top_x) use = true;
+			if (use) variants.append(v);
+		}
+
+		//perform LLM query
+		LlmClient::Config config = LoginManager::getLlmConfig("local"); //TODO Marc: rename to "local_aidiva_tuned"
+		aiDivaMeta model(config);
+		QJsonObject response2 = model.rank(s_data.gender, s_data.ageAtSampling(), phenotypes, variants);
+		Log::perf("LLM query took:", timer);
+
+		//update filter
+		ui_.filters->reset(true);
+		FilterCascade cascade;
+		cascade.add(FilterFactory::create("aiDIVA score/rank", QStringList() << "top="+QString::number(top_x)));
+		ui_.filters->setFilterCascade(cascade);
+
+		//show result dialog
+		showRankedGenes(phenotypes, config.model, response2);
 	}
 	catch (Exception& e)
 	{		
-		QMessageBox::warning(this, title, "Could not perform aiDIVA annotation due to the error: " + e.message());
+		QMessageBox::warning(this, title, "Could not perform aiDIVA scoring! Error:\n" + e.message());
 	}
 }
 
@@ -6916,14 +6965,20 @@ void MainWindow::variantRanking()
 
 	//init
 	QString algorithm = sender()->objectName();
-	QString title = "Ranking variants with algorithm '" + algorithm + "'";
-	NGSD db;
+	variantRanking(algorithm, PhenotypeList(), true);
+}
 
+void MainWindow::variantRanking(QString algorithm, PhenotypeList pheno_preset, bool set_gsvar_score_filter)
+{
+	QString title = "Ranking variants with algorithm '" + algorithm + "'";
 	try
 	{
+		NGSD db;
+
 		//create phenotype list
 		QHash<Phenotype, BedFile> phenotype_rois;
-		PhenotypeList phenotypes = getPhenotypeList(title);
+		PhenotypeList phenotypes = pheno_preset;
+		if (phenotypes.isEmpty()) phenotypes = getPhenotypeList(title);
 		if (phenotypes.isEmpty()) return;
 		for (const Phenotype& pheno : std::as_const(phenotypes))
 		{
@@ -6947,8 +7002,16 @@ void MainWindow::variantRanking()
 
 		//update variant list
 		VariantScores::annotate(variants_, result, true);
-		ui_.filters->reset(true);
-		ui_.filters->setFilter("GSvar score/rank");
+
+		//set fiters
+		if (set_gsvar_score_filter)
+		{
+			ui_.filters->reset(true);
+
+			FilterCascade cascade;
+			cascade.add(FilterFactory::create("GSvar score/rank", QStringList() << "top=10"));
+			ui_.filters->setFilterCascade(cascade);
+		}
 
 		//show warnings
 		if (result.warnings.count()>0)
@@ -6960,6 +7023,7 @@ void MainWindow::variantRanking()
 	{
 		QMessageBox::warning(this, title, "An error occurred:\n" + e.message());
 	}
+
 }
 
 void MainWindow::clearSomaticReportSettings(QString ps_id_in_other_widget)
@@ -7363,4 +7427,65 @@ PhenotypeList MainWindow::getPhenotypeList(QString title)
 		}
 	}
 	return phenotypes;
+}
+
+void MainWindow::showRankedGenes(const PhenotypeList& phenotypes, QString model_name, const QJsonObject& llm_json)
+{
+	QJsonArray genes = llm_json.value("ranked_genes").toArray();
+
+	//create dialog
+	QDialog* dlg = new QDialog(this);
+	dlg->setWindowTitle("LLM-based aiDIVA gene ranking");
+	dlg->setAttribute(Qt::WA_DeleteOnClose);
+	dlg->setModal(false);
+	dlg->setMinimumSize(1000, 350);
+
+	QVBoxLayout* layout = new QVBoxLayout(dlg);
+
+	//add phenotypes
+	QLabel* label = new QLabel("Phenotypes: " + phenotypes.toString(", "), dlg);
+	label->setTextFormat(Qt::PlainText);
+	layout->addWidget(label);
+
+	//add model name
+	label = new QLabel("Model: " + model_name, dlg);
+	label->setTextFormat(Qt::PlainText);
+	layout->addWidget(label);
+
+	//create gene table
+	QTableWidget* table = new QTableWidget(genes.count(), 3, dlg);
+	table->setHorizontalHeaderLabels({"Rank", "Gene", "Explanation"});
+	table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	table->setSelectionBehavior(QAbstractItemView::SelectRows);
+	table->setAlternatingRowColors(true);
+	table->setWordWrap(true);
+	table->verticalHeader()->setVisible(false);
+	layout->addWidget(table);
+
+	//populate table
+	for (int i = 0; i < genes.count(); ++i)
+	{
+		QJsonObject gene = genes.at(i).toObject();
+
+		QTableWidgetItem* rank_item = new QTableWidgetItem();
+		rank_item->setData(Qt::DisplayRole, gene.value("rank").toInt());
+		rank_item->setTextAlignment(Qt::AlignCenter);
+
+		table->setItem(i, 0, rank_item);
+		table->setItem(i, 1, new QTableWidgetItem(
+		gene.value("gene_name").toString()));
+		table->setItem(i, 2, new QTableWidgetItem(
+		gene.value("explanation").toString()));
+	}
+
+	//sort table numerically by rank
+	table->setSortingEnabled(true);
+	table->sortItems(0, Qt::AscendingOrder);
+
+	//resize rows/cols to content
+	GUIHelper::resizeTableCellWidths(table, 800);
+	table->resizeRowsToContents();
+
+	// Show non-modal dialog
+	dlg->show();
 }

@@ -1,0 +1,76 @@
+{
+    "model":  "gpt-6-sol",
+    "messages":  [
+                     {
+                         "role":  "system",
+                         "content":  "You are a clinical expert in the field of rare diseases.\n\nGiven a patient\u0027s age, sex, phenotypes, and candidate genes with variant information, your task is to identify the top 3 most likely disease-causing genes.\n\nFor every case:\n\n1. Carefully analyze the complete phenotype.\n   - Consider all listed clinical features.\n   - Identify the core syndrome rather than matching isolated symptoms.\n   - Give greatest weight to highly specific phenotypic findings.\n\n2. Evaluate every candidate gene.\n   - Compare the known disease spectrum of each gene with the patient\u0027s phenotype.\n   - Consider inheritance pattern.\n   - Consider whether the reported variant type (missense, loss-of-function, splice-site, etc.) is compatible with the known disease mechanism.\n   - Consider whether the reported zygosity is compatible with the expected inheritance model.\n\n3. Rank candidates by overall likelihood.\n   - Prefer genes explaining the largest proportion of the phenotype.\n   - Prefer genes with highly specific phenotype matches over genes explaining only common symptoms.\n   - Avoid choosing genes whose inheritance or disease mechanism conflicts with the provided variant.\n\n4. Return exactly the 3 strongest overall candidates from the provided list.\n\nFor each gene:\n- rank must be 1, 2, or 3.\n- gene_name must be an HGNC gene symbol.\n- explanation must briefly explain why the gene is a candidate.\n- explanation must contain at most 2 sentences.\n- confidence must be an integer from 1 to 5.\n\nImportant rules:\n- Only select three of the listed candidate genes.\n- Never invent a gene.\n- Treat every patient independently.\n- Do not rely on previous examples.\n- Do not repeat the same gene.\n- Do not assume every candidate is equally plausible.\n- Rank the genes from most likely to least likely.\n- Use only established gene-disease relationships.\n- Do not include information outside the requested output.\n"
+                     }
+                 ],
+    "max_completion_tokens":  3000,
+    "temperature":  0.2,
+    "reasoning_effort":  "none",
+    "response_format":  {
+                            "type":  "json_schema",
+                            "json_schema":  {
+                                                "name":  "Gene_ranking_schema",
+                                                "strict":  true,
+                                                "schema":  {
+                                                               "type":  "object",
+                                                               "additionalProperties":  false,
+                                                               "required":  [
+                                                                                "ranked_genes"
+                                                                            ],
+                                                               "properties":  {
+                                                                                  "ranked_genes":  {
+                                                                                                       "type":  "array",
+                                                                                                       "description":  "Ranked gene candidates.",
+                                                                                                       "minItems":  3,
+                                                                                                       "maxItems":  3,
+                                                                                                       "items":  {
+                                                                                                                     "type":  "object",
+                                                                                                                     "additionalProperties":  false,
+                                                                                                                     "required":  [
+                                                                                                                                      "rank",
+                                                                                                                                      "gene_name",
+                                                                                                                                      "explanation",
+                                                                                                                                      "confidence"
+                                                                                                                                  ],
+                                                                                                                     "properties":  {
+                                                                                                                                        "rank":  {
+                                                                                                                                                     "type":  "integer",
+                                                                                                                                                     "enum":  [
+                                                                                                                                                                  1,
+                                                                                                                                                                  2,
+                                                                                                                                                                  3
+                                                                                                                                                              ],
+                                                                                                                                                     "description":  "Rank (1 = best)."
+                                                                                                                                                 },
+                                                                                                                                        "gene_name":  {
+                                                                                                                                                          "type":  "string",
+                                                                                                                                                          "minLength":  1,
+                                                                                                                                                          "description":  "HGNC gene symbol."
+                                                                                                                                                      },
+                                                                                                                                        "explanation":  {
+                                                                                                                                                            "type":  "string",
+                                                                                                                                                            "minLength":  1,
+                                                                                                                                                            "description":  "Brief explanation/rationale."
+                                                                                                                                                        },
+                                                                                                                                        "confidence":  {
+                                                                                                                                                           "type":  "integer",
+                                                                                                                                                           "enum":  [
+                                                                                                                                                                        1,
+                                                                                                                                                                        2,
+                                                                                                                                                                        3,
+                                                                                                                                                                        4,
+                                                                                                                                                                        5
+                                                                                                                                                                    ],
+                                                                                                                                                           "description":  "Confidence level (1 = very low, 2 = low, 3 = moderate, 4 = high, 5 = very high)."
+                                                                                                                                                       }
+                                                                                                                                    }
+                                                                                                                 }
+                                                                                                   }
+                                                                              }
+                                                           }
+                                            }
+                        }
+}

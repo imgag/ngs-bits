@@ -21,6 +21,7 @@ unix: QMAKE_CXXFLAGS += $$system(pkg-config --cflags libxml-2.0)
 unix: LIBS += -lxml2
 
 SOURCES += \
+        aiDivaMeta_Test.cpp \
         Chromosome_Test.cpp \
         BedLine_Test.cpp \
         BedFile_Test.cpp \

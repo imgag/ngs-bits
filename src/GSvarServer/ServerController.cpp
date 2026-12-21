@@ -1,5 +1,6 @@
 #include "ServerController.h"
 #include "PipelineSettings.h"
+#include <QRegularExpression>
 #include <QUrl>
 #include <QProcess>
 #include <QDir>
@@ -1584,6 +1585,36 @@ HttpResponse ServerController::getGenlabCredentials(const HttpRequest& request)
 	return HttpResponse(response_data, json_doc.toJson());
 }
 
+HttpResponse ServerController::getLlmCredentials(const HttpRequest& request)
+{
+	const QString token = EndpointManager::getTokenIfAvailable(request);
+	const Session session = SessionManager::getSessionBySecureToken(token);
+	const auto& form = request.getFormUrlEncoded();
+	if (!SessionManager::isValidSession(token) || session.is_for_db_only || session.random_secret.isEmpty() || form.value("secret") != session.random_secret)
+	{
+		return HttpResponse(ResponseStatus::FORBIDDEN, ContentType::APPLICATION_JSON, "You are not allowed to access this information");
+	}
+
+	const QString llm_name = QUrl::fromPercentEncoding(form.value("llm_name").toUtf8().replace('+', ' ')).trimmed();
+	if (llm_name.isEmpty())
+	{
+		return HttpResponse(ResponseStatus::BAD_REQUEST, ContentType::APPLICATION_JSON, "An LLM name is required");
+	}
+
+	const QByteArray body = jsonByName(llm_name);
+	if (body.isEmpty())
+	{
+		return HttpResponse(ResponseStatus::NOT_FOUND, ContentType::APPLICATION_JSON, "No valid LLM configuration found for this name");
+	}
+
+	BasicResponseData response_data;
+	response_data.length = body.size();
+	response_data.content_type = ContentType::APPLICATION_JSON;
+	HttpResponse response(response_data, body);
+	response.setHeaders("Cache-Control: no-store\r\n" + response.getHeaders());
+	return response;
+}
+
 HttpResponse ServerController::performLogout(const HttpRequest& request)
 {
 	QByteArray body {};
@@ -2080,6 +2111,27 @@ void ServerController::importDataToNGSD(NGSD &db, const QString& table_name, con
 	query.prepare(QString("INSERT INTO %1 (%2) VALUES (%3)").arg(table_name, column_names.join(", "), placeholders.join(", ")));
 	for (int i = 0; i < bound_values.size(); ++i) query.addBindValue(bound_values[i]);
 	query.exec();
+}
+
+QByteArray ServerController::jsonByName(const QString &llm_name)
+{
+	static const QRegularExpression valid_name(R"(\A(?:frontier|local)(?:[1-9][0-9]*)?\z)");
+	const QString name = llm_name.trimmed();
+	if (!valid_name.match(name).hasMatch()) return {};
+
+	const QString prefix = "llm_" + name;
+	const QString base_url = Settings::string(prefix + "_base_url", true).trimmed();
+	const QString model = Settings::string(prefix + "_model", true).trimmed();
+	const QUrl url(base_url);
+	if (model.isEmpty() || !url.isValid() || url.host().isEmpty() || url.port() == 0) return {};
+	if (url.scheme() != "http" && url.scheme() != "https") return {};
+
+	const QJsonObject credentials{
+		{"base_url", base_url},
+		{"model", model},
+		{"api_key", Settings::string(prefix + "_api_key", true)}
+	};
+	return QJsonDocument(credentials).toJson(QJsonDocument::Compact);
 }
 
 HttpResponse ServerController::createStaticFolderResponse(const QString path, const HttpRequest& request)

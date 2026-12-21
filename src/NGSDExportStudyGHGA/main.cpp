@@ -235,13 +235,8 @@ public:
 
 	QString getAgeAtSampling(const PSData& ps_data)
 	{
-		bool ok = false;
-		int year_of_birth = ps_data.s_info.year_of_birth.left(4).toInt(&ok);
-		bool ok2 = false;
-		int year_of_sample = ps_data.s_info.sampling_date.right(4).toInt(&ok2);
-		if (!ok2) year_of_sample = ps_data.s_info.order_date.right(4).toInt(&ok2);
-		int age_at_sampling = year_of_sample-year_of_birth;
-		if (!ok || !ok2 || age_at_sampling<0 || age_at_sampling>130)
+		int age_at_sampling = ps_data.s_info.ageAtSampling(false);
+		if (age_at_sampling==-1)
 		{
 			return "UNKNOWN";
 		}

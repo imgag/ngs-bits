@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>Resources/aiDivaMeta_prompt.json</file>
         <file>Resources/qcML_0.0.8.xsd</file>
         <file>Resources/so-xp_3_1_0.obo</file>
         <file>Resources/hg38_snps.vcf</file>

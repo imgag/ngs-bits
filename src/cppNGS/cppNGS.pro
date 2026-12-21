@@ -25,6 +25,7 @@ unix: QMAKE_CXXFLAGS += $$system(pkg-config --cflags libxml-2.0)
 unix: LIBS += -lxml2
 
 SOURCES += BedFile.cpp \
+    aiDivaMeta.cpp \
     Chromosome.cpp \
     ClientHelper.cpp \
     RefGenomeService.cpp \
@@ -74,6 +75,7 @@ SOURCES += BedFile.cpp \
     VersatileOutStream.cpp
 
 HEADERS += BedFile.h \
+    aiDivaMeta.h \
     Chromosome.h \
     ClientHelper.h \
     FileInfo.h \
