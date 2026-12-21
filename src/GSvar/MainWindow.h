@@ -471,6 +471,8 @@ public slots:
 
 	///Rank variants by GSvar score.
 	void variantRanking();
+	///Rank variants by GSvar score using a specific algorithm.
+	void variantRanking(QString algorithm, PhenotypeList pheno_preset = PhenotypeList(), bool set_gsvar_score_filter=false);
 
 	///Clears somatic report settings
 	void clearSomaticReportSettings(QString ps_id_in_other_widget);
@@ -531,6 +533,8 @@ protected:
 
 	/// Returns a list of phenotypes, based on the current filters or sample data
 	PhenotypeList getPhenotypeList(QString title);
+	/// Show aiDIVA LLM result as non-modal dialog
+	void showRankedGenes(const PhenotypeList& phenotypes, QString model_name, const QJsonObject &llm_json);
 
 private:
 	//GUI

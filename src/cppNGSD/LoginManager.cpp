@@ -4,6 +4,7 @@
 #include "ClientHelper.h"
 #include <QJsonDocument>
 #include <QNetworkProxy>
+#include <QUrl>
 
 LoginManager::LoginManager()
 	: user_login_()
@@ -40,7 +41,7 @@ QByteArray LoginManager::sendPostApiRequest(QString path, QString content, HttpH
 	}
     catch (HttpException& e)
 	{
-		Log::error("Login manager encountered an error while sending POST request: " + e.message());
+		Log::error("Login manager POST to " + path + " failed with HTTP status " + QString::number(e.status_code()) + ": " + e.message());
 	}
 
 	return QByteArray{};
@@ -70,10 +71,13 @@ void LoginManager::setAllTokens(const QString& user, const QString& password)
         add_headers.insert("Accept", "text/plain");
         add_headers.insert("Content-type", "application/x-www-form-urlencoded");
 		manager.user_token_ = sendPostApiRequest("login", "name="+user+"&password="+password, add_headers);
-        manager.db_token_ = sendPostApiRequest("db_token", "token="+manager.user_token_, add_headers);
-		manager.random_secret_ = sendPostApiRequest("secret", "token="+manager.db_token_, add_headers);
+		manager.user_secret_ = sendPostApiRequest("secret", "token="+manager.user_token_, add_headers);
+		manager.db_token_ = sendPostApiRequest("db_token", "token="+manager.user_token_, add_headers);
 
-		QByteArray ngsd_credentials = sendPostApiRequest("ngsd_credentials", "dbtoken="+manager.db_token_+"&secret="+manager.random_secret_, add_headers);
+		QString db_secret = sendPostApiRequest("secret", "token="+manager.db_token_, add_headers);
+		QString db_form = "dbtoken="+manager.db_token_+"&secret="+db_secret;
+
+		QByteArray ngsd_credentials = sendPostApiRequest("ngsd_credentials", db_form, add_headers);
         QJsonDocument ngsd_json = QJsonDocument::fromJson(ngsd_credentials);
 
         if (ngsd_json.isObject())
@@ -85,7 +89,7 @@ void LoginManager::setAllTokens(const QString& user, const QString& password)
             manager.ngsd_password_ = ngsd_json.object().value("ngsd_pass").toString();
         }
 
-		QByteArray genlab_credentials = sendPostApiRequest("genlab_credentials", "dbtoken="+manager.db_token_+"&secret="+manager.random_secret_, add_headers);
+		QByteArray genlab_credentials = sendPostApiRequest("genlab_credentials", db_form, add_headers);
         QJsonDocument genlab_json = QJsonDocument::fromJson(genlab_credentials);
 
         if (genlab_json.isObject())
@@ -96,7 +100,7 @@ void LoginManager::setAllTokens(const QString& user, const QString& password)
             manager.genlab_name_ = genlab_json.object().value("genlab_name").toString();
             manager.genlab_user_ = genlab_json.object().value("genlab_user").toString();
             manager.genlab_password_ = genlab_json.object().value("genlab_pass").toString();
-        }
+		}
     }
 }
 
@@ -134,12 +138,20 @@ QString LoginManager::userToken()
 	return token;
 }
 
-QString LoginManager::randomSecret()
+QString LoginManager::userSecret()
 {
-	QString random_secret = instance().random_secret_;
-	if (random_secret.isEmpty()) THROW(ProgrammingException, "Cannot use LoginManager::randomSecret() if no user is logged in!");
+	LoginManager& manager = instance();
+	const QString token = userToken();
+	if (manager.user_secret_.isEmpty())
+	{
+		const HttpHeaders headers{{"Content-Type", "application/x-www-form-urlencoded"}, {"Accept", "text/plain"}};
+		const QString secret = sendPostApiRequest("secret", "token=" + token, headers);
+		if (manager.user_token_ != token) THROW(AccessDeniedException, "The session changed while requesting the user session secret");
+		if (secret.isEmpty()) THROW(NetworkException, "Could not retrieve the user session secret");
+		manager.user_secret_ = secret;
+	}
 
-	return random_secret;
+	return manager.user_secret_;
 }
 
 QString LoginManager::userPassword()
@@ -239,20 +251,14 @@ QString LoginManager::dbToken()
 void LoginManager::logout()
 {
 	LoginManager& manager = instance();
+	const QString token = manager.user_token_;
 
-    if (ClientHelper::isClientServerMode())
-    {
-        HttpHeaders add_headers;
-        add_headers.insert("Accept", "text/plain");
-        add_headers.insert("Content-type", "application/x-www-form-urlencoded");
-        sendPostApiRequest("logout", "token="+manager.userToken(), add_headers);
-    }
-
+	// Clear local state before the logout request runs its nested event loop.
 	manager.user_login_.clear();
 	manager.user_name_.clear();
 	manager.user_id_ = -1;
 	manager.user_token_.clear();
-	manager.user_name_.clear();	
+	manager.user_secret_.clear();
 	manager.user_password_.clear();
 	manager.db_token_.clear();
 	manager.ngsd_host_name_.clear();
@@ -266,6 +272,15 @@ void LoginManager::logout()
 	manager.genlab_name_.clear();
 	manager.genlab_user_.clear();
 	manager.genlab_password_.clear();
+	manager.llm_credentials_.clear();
+
+	if (ClientHelper::isClientServerMode() && !token.isEmpty())
+	{
+		HttpHeaders add_headers;
+		add_headers.insert("Accept", "text/plain");
+		add_headers.insert("Content-type", "application/x-www-form-urlencoded");
+		sendPostApiRequest("logout", "token="+token, add_headers);
+	}
 }
 
 QString LoginManager::ngsdHostName()
@@ -354,6 +369,37 @@ QString LoginManager::genlabPassword()
 	if (genlab_password.isEmpty()) THROW(ProgrammingException, "Could not retrieve database credentials: genlab_password");
 
 	return genlab_password;
+}
+
+LlmClient::Config LoginManager::getLlmConfig(QString llm_name)
+{
+	LoginManager& manager = instance();
+	if (!active() || manager.user_token_.isEmpty()) THROW(ProgrammingException, "LLM credentials require a GSvarServer session");
+
+	llm_name = llm_name.trimmed();
+	if (llm_name.isEmpty()) THROW(ArgumentException, "An LLM configuration name is required");
+
+	//return cached credentials if available
+	if (manager.llm_credentials_.contains(llm_name)) return manager.llm_credentials_[llm_name];
+
+	//not cached > query GSvarServer
+	QString token = manager.user_token_;
+	HttpHeaders headers{{"Content-Type", "application/x-www-form-urlencoded"}, {"Accept", "application/json"}};
+	QString form = "token=" + token + "&secret=" + userSecret() + "&llm_name=" + QUrl::toPercentEncoding(llm_name);
+	QByteArray response = sendPostApiRequest("llm_credentials", form, headers);
+	if (response.isEmpty()) THROW(NetworkException, "Could not retrieve LLM credentials");
+
+	//create output
+	LlmClient::Config output;
+	const QJsonObject json = QJsonDocument::fromJson(response).object();
+	output.base_url = json.value("base_url").toString().trimmed();
+	output.api_key = json.value("api_key").toString().trimmed().toUtf8();
+	output.model = json.value("model").toString();
+
+	//add to cache
+	manager.llm_credentials_.insert(llm_name, output);
+
+	return output;
 }
 
 void LoginManager::checkRoleIn(QStringList roles)

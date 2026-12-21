@@ -5149,7 +5149,7 @@ FilterAIDivaScoreAndRank::FilterAIDivaScoreAndRank()
 {
 	name_ = "aiDIVA score/rank";
 	type_ = VariantType::SNVS_INDELS;
-	description_ = QStringList() << "Filter based on aiDIVA score/rank.";
+	description_ = QStringList() << "Filter based on aiDIVA and GSvar rank.";
 	initParameters({
 		Parameter("top", "Show top X ranking variants only.", ParameterType::INT, {{ConstraintType::MIN, "1"}})
 	}, {
@@ -5175,12 +5175,21 @@ void FilterAIDivaScoreAndRank::apply(const VariantList& variants, FilterResult& 
 
 	int top = getInt("top");
 	int i_rank = annotationColumn(variants, "aiDIVA_rank");
+	int i_rank2 = annotationColumn(variants, "GSvar_rank");
 	for(int i=0; i<variants.count(); ++i)
 	{
 		if(!result.flags()[i]) continue;
 
-		const QByteArray& rank = variants[i].annotations()[i_rank];
-		if(rank.isEmpty() || rank.toInt()>top)
+		bool ok = false;
+		int aidiva_rank = variants[i].annotations()[i_rank].toInt(&ok);
+		bool ok2 = false;
+		int gsvar_rank = variants[i].annotations()[i_rank2].toInt(&ok2);
+
+		bool show = false;
+		if(ok && aidiva_rank<=top) show = true;
+		if(ok2 && gsvar_rank<=top) show = true;
+
+		if (!show)
 		{
 			result.flags()[i] = false;
 		}

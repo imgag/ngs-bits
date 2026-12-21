@@ -8,7 +8,7 @@
 
 namespace
 {
-	QUrl baseUrl(const QTcpServer& server, const QString& path = "/v1")
+	QUrl baseUrl(const QTcpServer& server, const QString& path = "")
 	{
 		return QUrl(QString("http://127.0.0.1:%1%2").arg(server.serverPort()).arg(path));
 	}
@@ -40,7 +40,7 @@ public:
 					"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}})");
 		});
 
-		const LlmClient client({baseUrl(listener, "/proxy/v1/"), "test-model", "test-key",
+		const LlmClient client({baseUrl(listener, "/proxy/"), "test-model", "test-key",
 			{{"anthropic-workspace-id", "test-workspace"}}, 3000});
 		const QString prompt = QStringLiteral("Gr\u00fc\u00dfe\n\"test\"");
 		const auto response = client.query(prompt, "Answer in German.");

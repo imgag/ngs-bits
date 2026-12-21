@@ -1,10 +1,20 @@
 #ifndef LOGINMANAGER_H
 #define LOGINMANAGER_H
 
+#include <QHash>
 #include <QString>
 #include "cppNGSD_global.h"
 #include "HttpRequestHandler.h"
 #include "NGSD.h"
+#include "LlmClient.h"
+
+struct LlmCredentials
+{
+	QString host;
+	quint16 port = 0;
+	QString model;
+	QByteArray api_key;
+};
 
 ///NGSD login manager (singleton)
 class CPPNGSDSHARED_EXPORT LoginManager
@@ -21,8 +31,8 @@ public:
 
 	//Returns a secure token generated for the given user
 	static QString userToken();
-	//Random string used for extra security: it is linked to the user session
-	static QString randomSecret();
+	//Fetches and caches the secret for the current user token.
+	static QString userSecret();
 	static QString userPassword();
 
 	//Update user password, if it changes
@@ -56,6 +66,9 @@ public:
 	static QString genlabUser();
 	static QString genlabPassword();
 
+	//Fetches and caches LLM credentials by configuration name (e.g. local or frontier1).
+	static LlmClient::Config getLlmConfig(QString llm_name);
+
 	//Checks if the logged-in user has one of the given roles. If not, an exception is thrown.
 	static void checkRoleIn(QStringList roles);
 	//Checks if the logged-in user has none of the given roles. If has has, an exception is thrown.
@@ -75,11 +88,12 @@ private:
 	QString user_name_;
 	int user_id_;
 	QString user_token_;
-	QString random_secret_;
+	QString user_secret_;
 	QString user_password_;
-
 	//Token for requesting database credentials
 	QString db_token_;
+	//Cached LLM credentials (populated one entry at a time)
+	QHash<QString, LlmClient::Config> llm_credentials_;
 
 	//NGSD info
 	QString ngsd_host_name_;
