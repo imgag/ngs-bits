@@ -1841,7 +1841,7 @@ void MainWindow::aiDivaScore()
 		Log::perf("HPO-specific aiDIVA ranking took:", timer);
 		timer.restart();
 
-		dlg->setValue(45);
+		dlg->setValue(90);
 
 		//---------- Step 2: GSvar ranking ----------
 
@@ -1850,7 +1850,7 @@ void MainWindow::aiDivaScore()
 		Log::perf("GSvar ranking took:", timer);
 		timer.restart();
 
-		dlg->setValue(90);
+		dlg->setValue(95);
 
 		//---------- Step 3: LLM meta model ----------
 
