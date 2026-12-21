@@ -77,8 +77,18 @@ public:
 		++del_;
 	}
 
-	///Clears all counts and indels.
+    ///Clears all counts and indels.
     void clear();
+	///Adds base/deletion counts. Indels and mapping quality information are not combined.
+	void addCounts(const Pileup& other)
+	{
+		a_ += other.a_;
+		c_ += other.c_;
+		g_ += other.g_;
+		t_ += other.t_;
+		n_ += other.n_;
+		del_ += other.del_;
+	}
     ///Returns the overall depth of the based 'A','C','G' and 'T'. 'N' and '-' are only included on demand.
     long long depth(bool count_del, bool count_n=false) const;
 

@@ -223,11 +223,24 @@ class CPPNGSSHARED_EXPORT BamAlignment
 		}
 		//Fills the given vector with integer representations of bases (faster than characters - A=1, C=2, G=4, T=8, N=15)
 		QVector<int> baseIntegers() const;
+		//Returns the packed BAM bases (two bases per byte, accessed with bam_seqi).
+		//The pointer is valid until the alignment is modified or destroyed.
+		const uint8_t* baseData() const
+		{
+			if (!containsBases()) THROW(ProgrammingException, "BamAlignment does not contain bases, but baseData() used!");
+			return bam_get_seq(aln_);
+		}
 
 		//Returns the sequence qualities - ASCII encoded in Illumina 1.8 format i.e. 0-41 equals '!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJ'
 		QByteArray qualities() const;
 		//Sets the sequence qualities - ASCII encoded in Illumina 1.8 format i.e. 0-41 equals '!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJ'
 		void setQualities(const QByteArray& qualities);
+		//Returns the unencoded base qualities. The pointer is valid until the alignment is modified or destroyed.
+		const uint8_t* qualityData() const
+		{
+			if (!containsQualities()) THROW(ProgrammingException, "BamAlignment does not contain qualities, but qualityData() used!");
+			return bam_get_qual(aln_);
+		}
 		//Returns the quality of the n-th base (integer value).
 		int quality(int n)const
 		{

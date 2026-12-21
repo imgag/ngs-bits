@@ -2,6 +2,12 @@
 #include "LinePlot.h"
 #include "Helper.h"
 #include "BarPlot.h"
+#include <QSemaphore>
+#include <QThreadPool>
+#include <cstring>
+#include <exception>
+#include <memory>
+#include <vector>
 
 
 StatisticsReads::StatisticsReads(bool single_end)
@@ -84,7 +90,11 @@ void StatisticsReads::update(const BamAlignment& al)
 {
 	// ignore supplement and secondary reads
 	if (al.isSupplementaryAlignment() || al.isSecondaryAlignment()) return;
+	updateBamData(al.length(), al.baseData(), al.qualityData(), al.isRead1());
+}
 
+void StatisticsReads::updateBamData(int cycles, const uint8_t* bases, const uint8_t* qualities, bool is_read1)
+{
 	//update read counts
 	bool is_forward;
 	if(single_end_)
@@ -94,7 +104,7 @@ void StatisticsReads::update(const BamAlignment& al)
 	}
 	else
 	{
-		is_forward = al.isRead1();
+		is_forward = is_read1;
 		if (is_forward)
 		{
 			++c_forward_;
@@ -107,7 +117,6 @@ void StatisticsReads::update(const BamAlignment& al)
 
 
 	//check number of cycles
-	int cycles = al.length(); //no handling of length -1 necessary. It's not CRAM without bases/qualities.
 	bases_sequenced_ += cycles;
 	read_lengths_[cycles]++;
 	if (cycles>pileups_.size())
@@ -117,44 +126,186 @@ void StatisticsReads::update(const BamAlignment& al)
 		qualities2_.resize(cycles);
 	}
 	
-	//create pileups
-	QVector<int> base_ints = al.baseIntegers();
+	//Access the alignment and detach the accumulators once per read, not once per base.
+	//Keep these pointers local: resizing the vectors for the next read can invalidate them.
+	Pileup* pileups = pileups_.data();
 	for (int i=0; i<cycles; ++i)
 	{
-		int base = base_ints[i];
+		int base = bam_seqi(bases, i);
 		
-		if (base==1) pileups_[i].incA();
-		else if (base==2) pileups_[i].incC();
-		else if (base==4) pileups_[i].incG();
-		else if (base==8) pileups_[i].incT();
-		else if (base==15) pileups_[i].incN();
-		else THROW(ProgrammingException, "Unknown base '" + QString::number(base_ints[i]) + "' in StatisticsReads::update!");
+		if (base==1) pileups[i].incA();
+		else if (base==2) pileups[i].incC();
+		else if (base==4) pileups[i].incG();
+		else if (base==8) pileups[i].incT();
+		else if (base==15) pileups[i].incN();
+		else THROW(ProgrammingException, "Unknown base '" + QString::number(base) + "' in StatisticsReads::update!");
 	}
 
 	//handle qualities
+	long long* base_qualities = base_qualities_.data();
+	const int quality_count = base_qualities_.size();
+	double* cycle_qualities = is_forward ? qualities1_.data() : qualities2_.data();
 	double q_sum = 0.0;
 	for (int i=0; i<cycles; ++i)
 	{
-		int q = al.quality(i);
+		int q = qualities[i];
 		q_sum += q;
 		if (q>=20.0) ++c_base_q20_;
 		if (q>=30.0) ++c_base_q30_;
-		if (q >= base_qualities_.size()) THROW(ArgumentException, "Base quality > " + QByteArray::number(base_qualities_.size()) + " (" + QByteArray::number(q) + "). This should not happen!");
-		base_qualities_[q]++;
-		if (is_forward)
-		{
-			qualities1_[i] += q;
-		}
-		else
-		{
-			qualities2_[i] += q;
-		}
+		if (q >= quality_count) THROW(ArgumentException, "Base quality > " + QByteArray::number(quality_count) + " (" + QByteArray::number(q) + "). This should not happen!");
+		base_qualities[q]++;
+		cycle_qualities[i] += q;
 	}
 	double mean_qscore = q_sum/cycles;
 	if (mean_qscore == mean_qscore) read_qualities_[std::round(mean_qscore)]++; //skip nan q score
 	if (is_forward) qscore_dist_r1.inc(mean_qscore, true);
 	else qscore_dist_r2.inc(mean_qscore, true);
 	if (mean_qscore>=20.0) ++c_read_q20_;
+}
+
+void StatisticsReads::merge(const StatisticsReads& other)
+{
+	c_forward_ += other.c_forward_;
+	c_reverse_ += other.c_reverse_;
+	bases_sequenced_ += other.bases_sequenced_;
+	c_read_q20_ += other.c_read_q20_;
+	c_base_q20_ += other.c_base_q20_;
+	c_base_q30_ += other.c_base_q30_;
+	for (auto it=other.read_lengths_.cbegin(); it!=other.read_lengths_.cend(); ++it) read_lengths_[it.key()] += it.value();
+	if (pileups_.size()<other.pileups_.size())
+	{
+		pileups_.resize(other.pileups_.size());
+		qualities1_.resize(other.pileups_.size());
+		qualities2_.resize(other.pileups_.size());
+	}
+	for (int i=0; i<other.pileups_.size(); ++i)
+	{
+		pileups_[i].addCounts(other.pileups_[i]);
+		qualities1_[i] += other.qualities1_[i];
+		qualities2_[i] += other.qualities2_[i];
+	}
+	for (int i=0; i<base_qualities_.size(); ++i) base_qualities_[i] += other.base_qualities_[i];
+	for (int i=0; i<read_qualities_.size(); ++i) read_qualities_[i] += other.read_qualities_[i];
+	auto merge_histogram = [](Histogram& target, const Histogram& source)
+	{
+		QVector<double> bins(target.binCount());
+		long long sum = 0;
+		for (int i=0; i<bins.size(); ++i)
+		{
+			bins[i] = target.binValue(i) + source.binValue(i);
+			sum += bins[i];
+		}
+		target.setBins(bins);
+		target.setBinSum(sum);
+	};
+	merge_histogram(qscore_dist_r1, other.qscore_dist_r1);
+	merge_histogram(qscore_dist_r2, other.qscore_dist_r2);
+}
+
+StatisticsReads StatisticsReads::fromBam(const QString& filename, const QString& reference, bool single_end, int threads)
+{
+	if (threads<1) THROW(ArgumentException, "Read QC thread count must be positive!");
+	StatisticsReads result(single_end);
+	BamReader reader(filename, reference, std::min(threads, 4));
+	reader.skipTags();
+	BamAlignment al;
+	if (threads==1)
+	{
+		while (reader.getNextAlignment(al)) result.update(al);
+		return result;
+	}
+
+	struct Read
+	{
+		size_t offset;
+		int length;
+		bool is_read1;
+	};
+	struct Batch
+	{
+		explicit Batch(bool single_end) : stats(single_end), available(1) {}
+		StatisticsReads stats;
+		QSemaphore available;
+		std::exception_ptr error;
+		std::vector<Read> reads;
+		std::vector<uint8_t> data;
+	};
+	//Two reusable batches per worker bound queued data independently of input file size.
+	//An individual long read can exceed the byte limit and is processed in its own batch.
+	const size_t max_reads = 16384;
+	const size_t max_bytes = 4*1024*1024;
+	std::vector<std::unique_ptr<Batch>> batches;
+	for (int i=0; i<threads; ++i)
+	{
+		for (int j=0; j<2; ++j)
+		{
+			batches.emplace_back(new Batch(single_end));
+			batches.back()->reads.reserve(max_reads);
+			batches.back()->data.reserve(max_bytes);
+		}
+	}
+	//Declared after batches so all tasks finish before their data is destroyed, even on exceptions.
+	QThreadPool pool;
+	pool.setMaxThreadCount(threads);
+	size_t next_batch = 0;
+	auto acquire_batch = [&]()
+	{
+		Batch* batch = batches[next_batch].get();
+		next_batch = (next_batch+1)%batches.size();
+		batch->available.acquire();
+		if (batch->error) std::rethrow_exception(batch->error);
+		batch->reads.clear();
+		batch->data.clear();
+		return batch;
+	};
+	auto submit_batch = [&](Batch* batch)
+	{
+		pool.start([batch]()
+		{
+			try
+			{
+				for (const Read& read : batch->reads)
+				{
+					const uint8_t* bases = batch->data.data() + read.offset;
+					batch->stats.updateBamData(read.length, bases, bases+(static_cast<size_t>(read.length)+1)/2, read.is_read1);
+				}
+			}
+			catch (...)
+			{
+				batch->error = std::current_exception();
+			}
+			batch->available.release();
+		});
+	};
+	Batch* batch = acquire_batch();
+	while (reader.getNextAlignment(al))
+	{
+		if (al.isSecondaryAlignment() || al.isSupplementaryAlignment()) continue;
+		const int length = al.length();
+		const size_t packed_length = (static_cast<size_t>(length)+1)/2;
+		const size_t bytes = packed_length + length;
+		if (!batch->reads.empty() && (batch->reads.size()>=max_reads || batch->data.size()+bytes>max_bytes))
+		{
+			submit_batch(batch);
+			batch = acquire_batch();
+		}
+		const size_t offset = batch->data.size();
+		batch->data.resize(offset+bytes);
+		if (length>0)
+		{
+			std::memcpy(batch->data.data()+offset, al.baseData(), packed_length);
+			std::memcpy(batch->data.data()+offset+packed_length, al.qualityData(), length);
+		}
+		batch->reads.push_back({offset, length, al.isRead1()});
+	}
+	if (!batch->reads.empty()) submit_batch(batch);
+	pool.waitForDone();
+	for (const auto& finished : batches)
+	{
+		if (finished->error) std::rethrow_exception(finished->error);
+		result.merge(finished->stats);
+	}
+	return result;
 }
 
 QCCollection StatisticsReads::getResult()
