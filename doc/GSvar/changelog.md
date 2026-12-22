@@ -1,5 +1,13 @@
 # GSvar change log
 
+## 2026_06-373 (22.12.2026)
+
+- general: added preliminary version of aiDIVA ranking
+- general: genes with known episignature are now highlighted with yellow background
+- general: improved RNA QC cutoffs
+- general: now both .GSvar and .GSvar.gz files are supported
+- report: germline report generation no longer crashes when no SVs are available for trios
+
 ## 2026_06-219 (21.10.2026)
 
 - general: enabled "visualize" entry in small variants context menu to allow quick visualization of variant locus.
