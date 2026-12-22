@@ -98,6 +98,45 @@ private:
 		for (int i=0; i<variants.count(); ++i) F_EQUAL(empty_sets.scores[i], baseline.scores[i]);
 	}
 
+	TEST_METHOD(spliceai_impact)
+	{
+		VariantList variants;
+		variants.load(TESTDATA("data_in/VariantScores_in1.GSvar.gz"));
+		variants.resize(1);
+		variants[0].annotations()[variants.annotationIndexByName("classification")] = "5";
+		variants[0].annotations()[variants.getSampleHeader().sampleColumns(true)[0]] = "het";
+		int i_coding = variants.annotationIndexByName("coding_and_splicing");
+		int i_spliceai = variants.annotationIndexByName("SpliceAi");
+		variants[0].annotations()[i_coding] = "TEST_GENE:ENST00000247087.10:synonymous_variant:LOW:exon5/6:c.2803G>A:p.Ala935Thr:";
+		variants[0].annotations()[variants.annotationIndexByName("gene_info")].clear();
+		int i_omim = variants.annotationIndexByName("OMIM", true, false);
+		if (i_omim!=-1) variants[0].annotations()[i_omim].clear();
+		variants[0].annotations()[i_spliceai].clear();
+		QHash<Phenotype, GeneSet> phenotype_genes;
+		phenotype_genes[Phenotype("HP0000001", "All")] = GeneSet();
+		VariantScores::Parameters parameters;
+		double baseline = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0];
+		IS_TRUE(baseline>=0);
+		//Exercise each delta score and both inclusive cutoffs; positions must be ignored.
+		for (int field=1; field<=4; ++field)
+		{
+			for (double delta : {0.0, 0.49, 0.5, 0.79, 0.8, 1.0})
+			{
+				QByteArrayList parts = QByteArray("TEST_GENE|0|0|0|0|6|-15|-2|14").split('|');
+				parts[field] = QByteArray::number(delta);
+				variants[0].annotations()[i_spliceai] = parts.join('|');
+				double expected_increase = delta>=0.8 ? 2.0 : (delta>=0.5 ? 1.0 : 0.0);
+				F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + expected_increase));
+			}
+		}
+		//Multiple genes and repeated entries must not accumulate impact points.
+		variants[0].annotations()[i_spliceai] = "TEST_GENE|0.5|0|0|0|6|-15|-2|14,OTHER|0|0|0.8|0|6|-15|-2|14,OTHER|0.8|0|0|0|6|-15|-2|14";
+		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 2.0));
+		variants[0].annotations()[i_coding].replace(":LOW:", ":HIGH:");
+		variants[0].annotations()[i_spliceai] = "TEST_GENE|0.5|0|0|0|6|-15|-2|14";
+		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 2.0));
+	}
+
 	TEST_METHOD(rank_GSvar_v3)
 	{
 		//construct phenotype gene set

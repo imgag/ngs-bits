@@ -136,7 +136,7 @@ QByteArrayList VariantScores::prefilters(const Parameters& parameters)
 			<< "Count NGSD	max_count=100	ignore_genotype=false	mosaic_as_het=false" //make sure too common variants and artefacts with splicing effect prediction are not kept
 			<< "Annotated pathogenic	action=KEEP	sources=HGMD,ClinVar	also_likely_pathogenic=false"
 			<< "Allele frequency	max_af=1.0"
-			<< "Filter columns	entries=mosaic	action=REMOVE"; //TODO minus points instead of filtering?
+			<< "Filter columns	entries=mosaic	action=REMOVE";
 	if (parameters.use_ngsd_classifications)
 	{
 		filters << "Classification NGSD	action=REMOVE	classes=1,2";
@@ -263,6 +263,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 	int i_gene_info = variants.annotationIndexByName("gene_info");
 	int i_classification = variants.annotationIndexByName("classification");
 	int i_phylop = variants.annotationIndexByName("phyloP");
+	int i_spliceai = variants.annotationIndexByName("SpliceAi");
 	QList<int> affected_cols = variants.getSampleHeader().sampleColumns(true);
 	if (affected_cols.count()!=1) THROW(ArgumentException, "Ranking can only be applied to variant lists with exactly one affected patient!");
 	int i_genotye = affected_cols[0];
@@ -303,7 +304,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 	{
 		const Variant& v = variants[i];
 
-		//TODO try without pre-filtering
 		//skip pre-filtered variants
 		if(!cascade_result.passing(i))
 		{
@@ -361,7 +361,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			scores.add("HPO", pheno_score);
 		}
 
-		//TODO count only if disease/phenotype match?
 		//disease association: HGMD variant
 		if (i_hgmd!=-1) //optional because of license
 		{
@@ -385,7 +384,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			}
 		}
 
-		//TODO count only if disease/phenotype match?
 		//disease association: ClinVar variant
 		double clinvar_score = 0.0;
 		QByteArrayList clinvar = v.annotations()[i_clinvar].trimmed().toLower().split(';');
@@ -419,7 +417,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			}
 		}
 
-		//TODO count only if disease/phenotype match?
 		//disease association: OMIM (gene-specific) - format: 612316_[GENE=ATAD3A_PHENOS=...]&616101_[GENE=TMEM240_PHENOS=...]
 		if (i_omim!=-1) //optional because of license
 		{
@@ -464,7 +461,30 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 				scores.add("impact", 1.0, transcript.gene);
 			}
 		}
-		//TODO score SpliceAI score as "impact" as well - use 0.2, 0.5 and 0.8 as cutoff
+		//SpliceAI impact (gene-specific): maximum delta score, excluding delta positions.
+		//The category retains the maximum of transcript impact and predicted splice impact.
+		for (const QByteArray& entry : v.annotations()[i_spliceai].split(','))
+		{
+			QByteArrayList parts = entry.split('|');
+			if (parts.count()!=9) continue;
+			QByteArray gene = parts[0].trimmed();
+			if (gene.isEmpty()) continue;
+			double max_delta = 0.0;
+			for (int j=1; j<=4; ++j)
+			{
+				bool ok = false;
+				double delta = parts[j].trimmed().toDouble(&ok);
+				if (ok && delta>=0.0 && delta<=1.0) max_delta = std::max(max_delta, delta);
+			}
+			if (max_delta>=0.8)
+			{
+				scores.add("impact", 3.0, gene);
+			}
+			else if (max_delta>=0.5)
+			{
+				scores.add("impact", 2.0, gene);
+			}
+		}
 
 		//gnomAD o/e lof, inheritance (gene-specific) - format: SAMD11 (inh=n/a oe_syn=1.70 oe_mis=1.51 oe_lof=0.90), NOC2L (inh=n/a oe_syn=1.60 oe_mis=1.25 oe_lof=1.03)
 		QByteArray v_genotype = v.annotations()[i_genotye].trimmed();
@@ -496,7 +516,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 					}
 					else if (v_genotype=="het" && is_rec && gene_hits_het[gene]>=2)
 					{
-						scores.add("gene_inheritance", 0.5, gene); //TODO lower score?
+						scores.add("gene_inheritance", 0.5, gene);
 					}
 					else if (v_genotype=="het" && is_dom)
 					{
@@ -534,10 +554,12 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
-- splicing or impact
 - score by transcript, not by gene
 	- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)
 - check for recurring variants in top 10 that are not flagged as causal: "13:20763686-20763686 C>-", "1:152285861-152285861 G>A", "14:58899157-58899157 G>-", "1:154574541-154574541 G>C", "16:89613145-89613145 C>T", "7:143048771-143048771 C>T", "2:44539792-44539792 T>C", "1:94517254-94517254 C>G", "1:76226846-76226846 A>G", "17:15134364-15134364 G>A", "16:8905010-8905010 G>A", "11:71152447-71152447 C>T", "22:24919586-24919586 G>A", "6:162206852-162206852 G>A", "1:152280023-152280023 G>A", "12:110034320-110034320 G>A", "8:87656009-87656009 G>-", "7:92132483-92132483 ->A", "7:66459197-66459197 A>G", "19:50365626-50365626 A>G", "2:178879181-178879181 G>A", "22:41574341-41574352 ACCAGTTCCAGC>-", "1:94473807-94473807 C>T", "1:171605478-171605478 G>A", "16:2096239-2096239 G>A", "12:103234271-103234271 G>A", "9:135946919-135946919 ->C", "22:29091857-29091857 G>-", "1:94528142-94528142 A>C", "1:119683231-119683231 A>C", "16:16256935-16256935 G>A", "11:71146886-71146886 C>G", "7:117199645-117199647 TCT>-", "6:110036336-110036336 T>C", "5:82400762-82400762 C>-", "5:148406435-148406435 G>A", "2:1481219-1481219 ->CGGC", "1:45797228-45797228 C>T", "1:155205634-155205634 T>C", "11:126144895-126144895 ->GAGT"
-- HPO-disease scaling for  OMIM, ClinVar, HGMD
-- HPO-gene scaling by evidence level
+- check which causal variants are filtered out in the prefilter and try to keep them
+- optimize scores
+- HPO-gene scaling:
+	- for HPO-terms
+	- for OMIM, ClinVar, HGMD
 */
