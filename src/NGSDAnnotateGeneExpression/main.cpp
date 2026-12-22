@@ -68,7 +68,6 @@ public:
 		QSet<int> rna_cohort_ps_ids;
 		QMap<QByteArray, ExpressionStats> expression_stats = db.calculateCohortExpressionStatistics(sys_id, s_data.tissue, rna_cohort_ps_ids, ps_data.project_name, ps_id, cohort_strategy);
 
-
 		//parse GSvar file
 		VariantList gsvar;
 		gsvar.load(in);
@@ -105,15 +104,22 @@ public:
 				{
 					QByteArray symbol = db.geneSymbol(gene_id);
 					double tpm = expression.value(symbol);
-					double log2p1tpm = std::log2(tpm + 1);
-					ExpressionStats gene_stats = expression_stats.value(symbol);
-					double log2fc = log2p1tpm - std::log2(gene_stats.mean + 1);
-					double zscore = (log2p1tpm - gene_stats.mean_log2) / gene_stats.stddev_log2;
-//					double p_value = 1 + std::erf(- std::abs(zscore) / std::sqrt(2));
-
 					tpm_list << QByteArray::number(tpm);
-					log2fc_list << QByteArray::number(log2fc);
-					zscore_list << QByteArray::number(zscore);
+					if (!expression_stats.isEmpty())
+					{
+						const ExpressionStats& gene_stats = expression_stats.value(symbol);
+						double log2p1tpm = std::log2(tpm + 1);
+						double log2fc = log2p1tpm - std::log2(gene_stats.mean + 1);
+						double zscore = (log2p1tpm - gene_stats.mean_log2) / gene_stats.stddev_log2;
+
+						log2fc_list << QByteArray::number(log2fc);
+						zscore_list << QByteArray::number(zscore);
+					}
+					else
+					{
+						log2fc_list << "";
+						zscore_list << "";
+					}
 				}
 			}
 

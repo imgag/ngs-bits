@@ -2421,10 +2421,11 @@ QMap<QByteArray, int> NGSD::getGeneExpressionGene2IdMapping()
 
 QMap<QByteArray, ExpressionStats> NGSD::calculateGeneExpressionStatistics(QSet<int>& cohort, QByteArray gene_symbol, bool debug)
 {
-    QElapsedTimer timer;
+	QElapsedTimer timer;
 	timer.start();
 
 	QMap<QByteArray, ExpressionStats> gene_stats;
+	if (cohort.isEmpty()) return gene_stats;
 
 	QMap<int,QByteArray> id2gene = getGeneExpressionId2GeneMapping();
 	QMap<QByteArray,int> gene2id = getGeneExpressionGene2IdMapping();
@@ -2550,19 +2551,10 @@ QMap<QByteArray, ExpressionStats> NGSD::calculateExonExpressionStatistics(QSet<i
 }
 
 
-QMap<QByteArray, ExpressionStats> NGSD::calculateCohortExpressionStatistics(int sys_id, const QString& tissue_type, QSet<int>& cohort, const QString& project, const QString& ps_id,
-																	  RnaCohortDeterminationStategy cohort_type, const QStringList& exclude_quality, bool debug)
+QMap<QByteArray, ExpressionStats> NGSD::calculateCohortExpressionStatistics(int sys_id, const QString& tissue_type, QSet<int>& cohort, const QString& project, const QString& ps_id, RnaCohortDeterminationStategy cohort_type, const QStringList& exclude_quality)
 {
-    QElapsedTimer timer;
-	timer.start();
-
-	//get cohort
-	cohort = getRNACohort(sys_id, tissue_type, project, ps_id, cohort_type, "genes", exclude_quality, "all", debug);
-
-	QMap<QByteArray, ExpressionStats> expression_stats = calculateGeneExpressionStatistics(cohort);
-
-	if(debug) qDebug() << "Get expression stats: " << Helper::elapsedTime(timer);
-	return expression_stats;
+	cohort = getRNACohort(sys_id, tissue_type, project, ps_id, cohort_type, "genes", exclude_quality, "all");
+	return calculateGeneExpressionStatistics(cohort);
 }
 
 QSet<int> NGSD::getRNACohort(int sys_id, const QString& tissue_type, const QString& project, const QString& ps_id, RnaCohortDeterminationStategy cohort_type, const QByteArray& mode, const QStringList& exclude_quality, const QString& gender, bool debug)
