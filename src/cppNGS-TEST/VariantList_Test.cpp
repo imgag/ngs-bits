@@ -112,6 +112,17 @@ private:
 		I_EQUAL(vl.annotations().count(), 30);
 	}
 
+	TEST_METHOD(loadFromTSV_withoutStringPooling)
+	{
+		VariantList vl;
+		vl.disableStringPooling();
+		vl.load(TESTDATA("data_in/panel_vep.GSvar"));
+		vl.checkValid();
+		I_EQUAL(vl.count(), 329);
+		I_EQUAL(vl.annotations().count(), 30);
+		S_EQUAL(vl[0].annotations().at(0), QByteArray("het"));
+	}
+
 	TEST_METHOD(loadFromTSV_withROI)
 	{
 		BedFile roi;

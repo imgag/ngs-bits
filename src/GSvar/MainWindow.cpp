@@ -313,8 +313,7 @@ MainWindow::MainWindow(QWidget *parent)
 	ui_.report_btn->menu()->addSeparator();
 	ui_.report_btn->menu()->addAction("Transfer somatic data to MTB", this, SLOT(transferSomaticData()) );
 	ui_.vars_ranking->setMenu(new QMenu());
-	ui_.vars_ranking->menu()->addAction("GSvar - dominant model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_dominant");
-	ui_.vars_ranking->menu()->addAction("GSvar - recessive model", this, SLOT(variantRanking()))->setObjectName("GSvar_v2_recessive");
+	ui_.vars_ranking->menu()->addAction("GSvar ranking", this, SLOT(variantRanking()))->setObjectName("GSvar_v3");
 	ui_.vars_ranking->menu()->addAction("aiDIVA", this, SLOT(aiDivaScore()));
 	ui_.vars_af_hist->setMenu(new QMenu());
 	ui_.vars_af_hist->menu()->addAction("Show AF histogram (all small variants)", this, SLOT(showAfHistogram_all()));
@@ -1845,7 +1844,7 @@ void MainWindow::aiDivaScore()
 
 		//---------- Step 2: GSvar ranking ----------
 
-		variantRanking("GSvar_v2_dominant", phenotypes, false); //TODO Marc v3 model
+		variantRanking("GSvar_v3", phenotypes, false);
 
 		Log::perf("GSvar ranking took:", timer);
 		timer.restart();
@@ -2446,7 +2445,7 @@ bool MainWindow::openProcessedSampleFromNGSD(QString processed_sample_name, bool
 			file = analysis_info_list[index].analysis_file;
 		}
 
-		loadFile(file);		
+		loadFile(file);
 		return true;
 	}
 	catch (Exception& e)
@@ -6964,7 +6963,7 @@ void MainWindow::variantRanking()
 	if (!LoginManager::active()) return;
 
 	//init
-	QString algorithm = sender()->objectName();
+	QByteArray algorithm = sender()->objectName().toUtf8();
 	variantRanking(algorithm, PhenotypeList(), true);
 }
 
@@ -6973,32 +6972,21 @@ void MainWindow::variantRanking(QString algorithm, PhenotypeList pheno_preset, b
 	QString title = "Ranking variants with algorithm '" + algorithm + "'";
 	try
 	{
-		NGSD db;
+	NGSD db;
 
 		//create phenotype list
-		QHash<Phenotype, BedFile> phenotype_rois;
+		QHash<Phenotype, GeneSet> phenotype_genes;
 		PhenotypeList phenotypes = pheno_preset;
 		if (phenotypes.isEmpty()) phenotypes = getPhenotypeList(title);
 		if (phenotypes.isEmpty()) return;
 		for (const Phenotype& pheno : std::as_const(phenotypes))
 		{
-			//pheno > genes
-			GeneSet genes = db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
-
-			//genes > roi
-			BedFile roi;
-			for (const QByteArray& gene : std::as_const(genes))
-			{
-				roi.add(GlobalServiceProvider::geneToRegions(gene, db));
-			}
-			roi.merge();
-
-			phenotype_rois[pheno] = roi;
+			phenotype_genes[pheno] = db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
 		}
 
 		//score
 		VariantScores::Parameters parameters;
-		VariantScores::Result result = VariantScores::score(algorithm, variants_, phenotype_rois, parameters);
+		VariantScores::Result result = VariantScores::score(algorithm.toUtf8(), variants_, phenotype_genes, parameters);
 
 		//update variant list
 		VariantScores::annotate(variants_, result, true);
@@ -7011,12 +6999,6 @@ void MainWindow::variantRanking(QString algorithm, PhenotypeList pheno_preset, b
 			FilterCascade cascade;
 			cascade.add(FilterFactory::create("GSvar score/rank", QStringList() << "top=10"));
 			ui_.filters->setFilterCascade(cascade);
-		}
-
-		//show warnings
-		if (result.warnings.count()>0)
-		{
-			QMessageBox::warning(this, title, "Please note the following warnings:\n" + result.warnings.join("\n"));
 		}
 	}
 	catch(Exception& e)
