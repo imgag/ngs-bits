@@ -124,6 +124,9 @@ void MVHub::tableContextMenu(QPoint pos)
 	menu.addSeparator();
 	QAction* a_show_ngsd = menu.addAction("Show all NGSD samples");
 	a_show_ngsd->setEnabled(rows.count()==1);
+	QMenu* open_gsvar_menu = menu.addMenu("Open in GSvar");
+	QAction* a_open_ps = open_gsvar_menu->addAction("PS");
+	QAction* a_open_ps_t = open_gsvar_menu->addAction("PS tumor");
 	QAction* a_delete_ps = menu.addAction("Clear processed samples");
 	a_delete_ps->setEnabled(rows.count()>0);
 	QAction* a_set_ps = menu.addAction("Set normal processed sample manually");
@@ -232,7 +235,7 @@ void MVHub::tableContextMenu(QPoint pos)
 		//show table
 		QTableWidget* table = new QTableWidget();
 		table->setMinimumSize(1100, 600);
-		QStringList cols = QStringList() << "PS" << "quality" << "tumor/ffpe" << "system" << "project" << "run" << "avg. depth";
+		QStringList cols = QStringList() << "PS" << "quality" << "tumor/ffpe" << "system" << "project" << "run" << "avg. depth (MVH QC)";
 		table->setColumnCount(cols.count());
 		table->setHorizontalHeaderLabels(cols);
 		table->setRowCount(ps_list.count());
@@ -247,7 +250,7 @@ void MVHub::tableContextMenu(QPoint pos)
 			QCCollection qc_data = db.getQCData(ps_id);
 			QString depth = "";
 			try {
-				depth = qc_data.value("QC:2000025", true).toString();
+				depth = qc_data.value("QC:2000153", true).toString();
 			}
 			catch (Exception& e)
 			{
@@ -267,6 +270,17 @@ void MVHub::tableContextMenu(QPoint pos)
 		GUIHelper::resizeTableCellWidths(table, 500);
 		QSharedPointer<QDialog> dlg = GUIHelper::createDialog(table, title);
 		dlg->exec();
+	}
+	if (action==a_open_ps || action==a_open_ps_t)
+	{
+		int i_col = colOf(action==a_open_ps ? "PS" : "PS tumor");
+		foreach(int r, rows)
+		{
+			QString ps = getString(r, i_col).trimmed();
+			if (ps.isEmpty()) continue;
+
+			QDesktopServices::openUrl(QUrl("gsvar://sample/" + ps));
+		}
 	}
 	if (action==a_export || action==a_export_grz || action==a_export_kdk)
 	{
