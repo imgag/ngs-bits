@@ -450,6 +450,16 @@ void PublishedVariantsWidget::retryClinvarSubmission()
 
 void PublishedVariantsWidget::deleteClinvarSubmission()
 {
+	QString title = "Delete Clinvar submission";
+
+	//check one row is selected
+	QSet<int> rows = ui_->table->selectedRows();
+	if (rows.size() != 1) //only available if a single line is selected
+	{
+		QMessageBox::warning(this, title, "Select one variant!");
+		return;
+	}
+
 	//check permissions
 	try
 	{
@@ -457,17 +467,11 @@ void PublishedVariantsWidget::deleteClinvarSubmission()
 	}
 	catch (Exception& /*e*/)
 	{
-		QMessageBox::warning(this, "Permissions error", "Only admins can delete submissions!");
+		QMessageBox::warning(this, title, "Only admins can delete submissions!");
 		return;
 	}
 
-	QSet<int> rows = ui_->table->selectedRows();
-	if (rows.size() != 1) //only available if a single line is selected
-	{
-		INFO(ArgumentException, "Please select exactly one variant for re-upload!");
-	}
-
-	int row_idx = rows.values().at(0);
+	int row_idx = rows.values().first();
 	int status_idx = ui_->table->columnIndex("ClinVar submission status");
 	int accession_idx = ui_->table->columnIndex("ClinVar accession id");
 
@@ -484,7 +488,7 @@ void PublishedVariantsWidget::deleteClinvarSubmission()
 		QString stable_id = ui_->table->item(row_idx, accession_idx)->text();
 
 		QMessageBox::StandardButton delete_dialog;
-		delete_dialog = QMessageBox::question(this, "Delete variant", "Are you sure you want to delete this variant publication?\nThe variant will also be deleted on ClinVar.",
+		delete_dialog = QMessageBox::question(this, title, "Are you sure you want to delete this variant publication?\nThe variant will also be deleted on ClinVar.",
 											  QMessageBox::Yes|QMessageBox::No);
 		if (delete_dialog == QMessageBox::Yes)
 		{
@@ -575,7 +579,7 @@ void PublishedVariantsWidget::deleteClinvarSubmission()
 	{
 		qDebug() << "delete failed submission...";
 		QMessageBox::StandardButton delete_dialog;
-		delete_dialog = QMessageBox::question(this, "Delete variant", "Are you sure you want to delete this variant publication?", QMessageBox::Yes|QMessageBox::No);
+		delete_dialog = QMessageBox::question(this, title, "Are you sure you want to delete this variant publication?", QMessageBox::Yes|QMessageBox::No);
 		if (delete_dialog == QMessageBox::Yes)
 		{
 			NGSD db;
@@ -585,7 +589,7 @@ void PublishedVariantsWidget::deleteClinvarSubmission()
 	}
 	else
 	{
-		QMessageBox::warning(this, "Status error", "Deletion is only supported for variants which are submitted to ClinVar and are already processed.");
+		QMessageBox::warning(this, title, "Deletion is only supported for variants which are submitted to ClinVar and are already processed.");
 		return;
 	}
 

@@ -29,7 +29,7 @@ class ReportVariantSelectionDialog : public QDialog
 	Q_OBJECT
 
 public:
-	explicit ReportVariantSelectionDialog(QString ps_id, int ignored_rcv_id, QWidget *parent = 0);
+	ReportVariantSelectionDialog(QString ps_id, int ignored_rcv_id, QWidget* parent = 0);
 	SelectedReportVariant getSelectedReportVariant();
 	~ReportVariantSelectionDialog();
 

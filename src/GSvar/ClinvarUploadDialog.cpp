@@ -1206,71 +1206,77 @@ void ClinvarUploadDialog::updatePrintButton()
 
 void ClinvarUploadDialog::addCompHetVariant()
 {
-	if (manual_upload_)
+	try
 	{
-		QComboBox* variant_type_selector = new QComboBox(this);
-		variant_type_selector->addItems(QStringList() << "SNV/INDEL" << "CNV" << "SV");
-
-		auto dlg = GUIHelper::createDialog(variant_type_selector, "Compound heterozygous variant", "Select type of compound heterozygous variant: ", true);
-		int btn = dlg->exec();
-		if (btn == 1)
+		if (manual_upload_)
 		{
-			ui_.sw_var2->setCurrentIndex(variant_type_selector->currentIndex());
-			clinvar_upload_data_.submission_type = ClinvarSubmissionType::CompoundHeterozygous;
-			switch (variant_type_selector->currentIndex())
+			QComboBox* variant_type_selector = new QComboBox(this);
+			variant_type_selector->addItems(QStringList() << "SNV/INDEL" << "CNV" << "SV");
+
+			auto dlg = GUIHelper::createDialog(variant_type_selector, "Compound heterozygous variant", "Select type of compound heterozygous variant: ", true);
+			int btn = dlg->exec();
+			if (btn == 1)
 			{
-				case 0:
-					clinvar_upload_data_.variant_type2 = VariantType::SNVS_INDELS;
-					break;
-				case 1:
-					clinvar_upload_data_.variant_type2 = VariantType::CNVS;
-					break;
-				case 2:
-					clinvar_upload_data_.variant_type2 = VariantType::SVS;
-					break;
-				default:
-					clinvar_upload_data_.variant_type2 = VariantType::INVALID;
-					THROW(ArgumentException, "Invalid variant type selected!")
-					break;
+				ui_.sw_var2->setCurrentIndex(variant_type_selector->currentIndex());
+				clinvar_upload_data_.submission_type = ClinvarSubmissionType::CompoundHeterozygous;
+				switch (variant_type_selector->currentIndex())
+				{
+					case 0:
+						clinvar_upload_data_.variant_type2 = VariantType::SNVS_INDELS;
+						break;
+					case 1:
+						clinvar_upload_data_.variant_type2 = VariantType::CNVS;
+						break;
+					case 2:
+						clinvar_upload_data_.variant_type2 = VariantType::SVS;
+						break;
+					default:
+						clinvar_upload_data_.variant_type2 = VariantType::INVALID;
+						THROW(ArgumentException, "Invalid variant type selected!")
+						break;
+				}
+				updateGUI();
 			}
-			updateGUI();
 		}
+		else
+		{
+			ReportVariantSelectionDialog dialog(db_.processedSampleId(clinvar_upload_data_.processed_sample), clinvar_upload_data_.report_variant_config_id1, this);
+
+			if (dialog.exec()==QDialog::Accepted)
+			{
+				// parse selected variant
+				SelectedReportVariant report_variant = dialog.getSelectedReportVariant();
+
+				clinvar_upload_data_.submission_type = ClinvarSubmissionType::CompoundHeterozygous;
+				clinvar_upload_data_.variant_type2 = report_variant.report_variant_configuration.variant_type;
+				clinvar_upload_data_.report_variant_config_id2 = report_variant.rvc_id;
+				if (clinvar_upload_data_.variant_type2 == VariantType::SNVS_INDELS)
+				{
+					clinvar_upload_data_.snv2 = report_variant.small_variant;
+					clinvar_upload_data_.variant_id2 = report_variant.variant_id;
+				}
+				else if(clinvar_upload_data_.variant_type2 ==  VariantType::CNVS)
+				{
+					clinvar_upload_data_.cnv2 = report_variant.cnv;
+					clinvar_upload_data_.cn2 = report_variant.cn;
+					clinvar_upload_data_.ref_cn2 = report_variant.ref_cn;
+					clinvar_upload_data_.variant_id2 = report_variant.variant_id;
+				}
+				else if(clinvar_upload_data_.variant_type2 == VariantType::SVS)
+				{
+					clinvar_upload_data_.sv2 = report_variant.sv;
+					clinvar_upload_data_.variant_id2 = report_variant.variant_id;
+				}
+
+				setData(clinvar_upload_data_);
+			}
+		}
+		checkGuiData();
 	}
-	else
+	catch (Exception& e)
 	{
-		ReportVariantSelectionDialog dialog(db_.processedSampleId(clinvar_upload_data_.processed_sample), clinvar_upload_data_.report_variant_config_id1, this);
-
-		if (dialog.exec()==QDialog::Accepted)
-		{
-			// parse selected variant
-			SelectedReportVariant report_variant = dialog.getSelectedReportVariant();
-
-			clinvar_upload_data_.submission_type = ClinvarSubmissionType::CompoundHeterozygous;
-			clinvar_upload_data_.variant_type2 = report_variant.report_variant_configuration.variant_type;
-			clinvar_upload_data_.report_variant_config_id2 = report_variant.rvc_id;
-			if (clinvar_upload_data_.variant_type2 == VariantType::SNVS_INDELS)
-			{
-				clinvar_upload_data_.snv2 = report_variant.small_variant;
-				clinvar_upload_data_.variant_id2 = report_variant.variant_id;
-			}
-			else if(clinvar_upload_data_.variant_type2 ==  VariantType::CNVS)
-			{
-				clinvar_upload_data_.cnv2 = report_variant.cnv;
-				clinvar_upload_data_.cn2 = report_variant.cn;
-				clinvar_upload_data_.ref_cn2 = report_variant.ref_cn;
-				clinvar_upload_data_.variant_id2 = report_variant.variant_id;
-			}
-			else if(clinvar_upload_data_.variant_type2 == VariantType::SVS)
-			{
-				clinvar_upload_data_.sv2 = report_variant.sv;
-				clinvar_upload_data_.variant_id2 = report_variant.variant_id;
-			}
-
-
-			setData(clinvar_upload_data_);
-		}
+		QMessageBox::warning(this, "Add compound-heterozygous variant", "Unexpected error:\n" + e.message());
 	}
-	checkGuiData();
 }
 
 void ClinvarUploadDialog::removeCompHetVariant()

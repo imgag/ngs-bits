@@ -24,8 +24,6 @@ ReportVariantSelectionDialog::ReportVariantSelectionDialog(QString ps_id, int ig
 	}
 	ui_->setupUi(this);
 
-
-
 	initTable(ignored_rcv_id);
 }
 
@@ -150,6 +148,10 @@ void ReportVariantSelectionDialog::initTable(int ignored_rcv_id)
 			QTableWidgetItem* variant_item = GUIHelper::createTableItem(sv.toString());
 			variant_item->setData(Qt::UserRole, rvc_id);
 			ui_->tw_report_variants->setItem(row_idx, col_idx++, variant_item);
+		}
+		else if(rvc.variant_type == VariantType::RES)
+		{
+			continue; //TODO Leon: Add support for REs?
 		}
 		else
 		{
