@@ -1024,8 +1024,10 @@ QStringList ProcessedSampleWidget::limitedQCParameter(const QString& sample_type
 	parameter_list << "QC:2000020"; // mapped read percentage
 	parameter_list << "QC:2000021"; // on-target read percentage
 	parameter_list << "QC:2000025"; // target region read depth
-	parameter_list << "QC:2000150"; // target region read depth no overlap
 	parameter_list << "QC:2000058"; // target region half depth percentage
+	parameter_list << "QC:2000152"; // MVH - percentage bases above quality
+	parameter_list << "QC:2000153"; // MVH - MVH - mean depth
+	parameter_list << "QC:2000154"; // MVH - percentage ROI above depth cutoff
 
 	// add type-specific parameter
 	if (sample_type == "DNA" || sample_type == "DNA (amplicon)" || sample_type == "DNA (native)")
