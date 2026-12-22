@@ -41,14 +41,71 @@ private:
 		S_EQUAL(variants[0].annotations().at(3), "old");
 	}
 
+	TEST_METHOD(phenotype_gene_matching)
+	{
+		VariantList variants;
+		variants.load(TESTDATA("data_in/VariantScores_in1.GSvar.gz"));
+		//Ensure the fixture exercises scoring as well as pre-filtered variants.
+		variants[0].annotations()[variants.annotationIndexByName("classification")] = "5";
+		int i_gene = variants.annotationIndexByName("gene");
+		int i_coding = variants.annotationIndexByName("coding_and_splicing");
+		for (int i=0; i<variants.count(); ++i)
+		{
+			//The separate gene column must not determine HPO matches.
+			variants[i].annotations()[i_gene] = "UNRELATED";
+			QByteArray transcript = "OLD_SYMBOL:ENST00000247087.10:missense_variant:MODERATE:exon5/6:c.2803G>A:p.Ala935Thr:";
+			QByteArray second_transcript = transcript;
+			second_transcript.replace("OLD_SYMBOL", "SECOND");
+			variants[i].annotations()[i_coding] = transcript + "," + second_transcript + "," + transcript;
+		}
+		VariantScores::Parameters parameters;
+		QHash<Phenotype, GeneSet> phenotype_genes;
+		IS_THROWN(ProgrammingException, VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters));
+		Phenotype first("HP0003002", "Breast carcinoma");
+		Phenotype second("HP0000001", "All");
+		phenotype_genes[first] = GeneSet::createFromText("UNRELATED");
+		VariantScores::Result baseline = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		phenotype_genes[first] = GeneSet::createFromText("OLD_SYMBOL");
+		VariantScores::Result direct = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		phenotype_genes[first].insert("SECOND");
+		VariantScores::Result multiple_genes = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		phenotype_genes[second] = GeneSet::createFromText("SECOND");
+		VariantScores::Result multiple_phenotypes = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		int scored = 0;
+		for (int i=0; i<variants.count(); ++i)
+		{
+			F_EQUAL(multiple_genes.scores[i], direct.scores[i]);
+			if (baseline.scores[i]<0)
+			{
+				F_EQUAL(direct.scores[i], baseline.scores[i]);
+				F_EQUAL(multiple_phenotypes.scores[i], baseline.scores[i]);
+				continue;
+			}
+			++scored;
+			F_EQUAL(direct.scores[i] - baseline.scores[i], 2.0);
+			F_EQUAL(multiple_phenotypes.scores[i] - baseline.scores[i], 2.4);
+		}
+		IS_TRUE(scored>0);
+
+		VariantList empty_genes = variants;
+		for (int i=0; i<empty_genes.count(); ++i) empty_genes[i].annotations()[i_coding].clear();
+		VariantScores::Result empty = VariantScores::score("GSvar_v3", empty_genes, phenotype_genes, parameters);
+		phenotype_genes[first].clear();
+		phenotype_genes[second].clear();
+		VariantScores::Result empty_baseline = VariantScores::score("GSvar_v3", empty_genes, phenotype_genes, parameters);
+		for (int i=0; i<variants.count(); ++i) F_EQUAL(empty.scores[i], empty_baseline.scores[i]);
+		VariantScores::Result empty_sets = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		for (int i=0; i<variants.count(); ++i) F_EQUAL(empty_sets.scores[i], baseline.scores[i]);
+	}
+
 	TEST_METHOD(rank_GSvar_v3)
 	{
-		//construct phenotype ROI
-		BedFile roi;
-		roi.load(TESTDATA("data_in/VariantScores_HP0003002.bed"));
+		//construct phenotype gene set
+		GeneSet genes;
+		genes << "FGFR3" << "LETM1";
 		Phenotype pheno("HP0003002", "Breast carcinoma");
-		QHash<Phenotype, BedFile> pheno_rois;
-		pheno_rois[pheno] = roi;
+		QHash<Phenotype, GeneSet> pheno_genes;
+		pheno_genes[pheno] = genes;
 
 		//load variants
 		VariantList variants;
@@ -56,7 +113,7 @@ private:
 
 		//rank
 		VariantScores::Parameters parameters;
-		VariantScores::Result result = VariantScores::score("GSvar_v3", variants, pheno_rois, parameters);
+		VariantScores::Result result = VariantScores::score("GSvar_v3", variants, pheno_genes, parameters);
 		S_EQUAL(result.algorithm, "GSvar_v3");
 		I_EQUAL(variants.count(), result.scores.count());
 		I_EQUAL(variants.count(), result.score_explanations.count());

@@ -3,7 +3,7 @@
 
 #include "cppNGS_global.h"
 #include "VariantList.h"
-#include "BedFile.h"
+#include "GeneSet.h"
 #include "Phenotype.h"
 
 //Variant scoring/ranking class.
@@ -39,8 +39,8 @@ public:
 	//Returns the algorithm description.
 	static QByteArray description(QByteArray algorithm);
 
-	//Returns a variant scores. Throws an error if the input is invalid.
-	static Result score(QByteArray algorithm, const VariantList& variants, const QHash<Phenotype, BedFile>& phenotype_rois, const Parameters& parameters);
+	//Returns variant scores using gene symbols from coding_and_splicing. Throws an error if the input is invalid.
+	static Result score(QByteArray algorithm, const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters);
 
 	//Annotates a variant list with the scoring result. Returns the number of variants that were scored.
 	static int annotate(VariantList& variants, const Result& result, bool add_explanations = false);
@@ -48,7 +48,7 @@ public:
 private:
 	//Returns the variant blackist from the settings file.
 	static QByteArrayList prefilters(const Parameters& parameters);
-	static Result score_GSvar_v3(const VariantList& variants, const QHash<Phenotype, BedFile>& phenotype_rois, const Parameters& parameters);
+	static Result score_GSvar_v3(const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters);
 };
 
 //Helper struct for scoring

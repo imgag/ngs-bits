@@ -33,7 +33,7 @@ QByteArray VariantScores::description(QByteArray algorithm)
 	THROW(ArgumentException, "VariantScores::description: Not implemented algorithm '" + algorithm + "'!");
 }
 
-VariantScores::Result VariantScores::score(QByteArray algorithm, const VariantList& variants, const QHash<Phenotype, BedFile>& phenotype_rois, const Parameters& parameters)
+VariantScores::Result VariantScores::score(QByteArray algorithm, const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters)
 {
 	if (!algorithms().contains(algorithm))
 	{
@@ -44,7 +44,7 @@ VariantScores::Result VariantScores::score(QByteArray algorithm, const VariantLi
 	VariantScores::Result result;
 	if (algorithm=="GSvar_v3")
 	{
-		result = score_GSvar_v3(variants, phenotype_rois, parameters);
+		result = score_GSvar_v3(variants, phenotype_genes, parameters);
 	}
 	else
 	{
@@ -249,7 +249,7 @@ QByteArrayList CategorizedScores::explainations(const QByteArrayList& best_genes
 	return output;
 }
 
-VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants, const QHash<Phenotype, BedFile>& phenotype_rois, const Parameters& parameters)
+VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters)
 {
 	Result output;
 
@@ -267,13 +267,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 	if (affected_cols.count()!=1) THROW(ArgumentException, "Ranking can only be applied to variant lists with exactly one affected patient!");
 	int i_genotye = affected_cols[0];
 
-	//prepare ROI for fast lookup
-	if (phenotype_rois.count()==0) THROW(ProgrammingException, "No phenotype ROIs set!");
-	QHash<Phenotype, QSharedPointer<ChromosomalIndex<BedFile>>> phenotype_rois_indices;
-	for(auto it=phenotype_rois.cbegin(); it!=phenotype_rois.cend(); ++it)
-	{
-		phenotype_rois_indices.insert(it.key(), QSharedPointer<ChromosomalIndex<BedFile>>(new ChromosomalIndex<BedFile>(it.value())));
-	}
+	if (phenotype_genes.isEmpty()) THROW(ProgrammingException, "No phenotype gene sets set!");
 
 	//apply pre-filters to reduce runtime
 	QByteArrayList filters = prefilters(parameters);
@@ -348,16 +342,21 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			scores.add("NGSD", 0.5);
 		}
 
-		//disease association: in phenotype ROI
-		int pheno_roi_hits = 0;
-		for(auto it=phenotype_rois_indices.begin(); it!=phenotype_rois_indices.end(); ++it)
+		//Count each phenotype once, using the annotated transcript gene symbols directly.
+		QList<VariantTranscript> transcript_info = v.transcriptAnnotations(i_coding);
+		GeneSet genes;
+		for (const VariantTranscript& transcript : std::as_const(transcript_info))
 		{
-			int index = it.value()->matchingIndex(v.chr(), v.start(), v.end());
-			if (index!=-1) ++pheno_roi_hits;
+			genes.insert(transcript.gene);
 		}
-		if (pheno_roi_hits>0)
+		int phenotype_hits = 0;
+		for (const GeneSet& pheno_genes : phenotype_genes)
 		{
-			double pheno_score = 1.0 + sqrt(pheno_roi_hits);
+			if (genes.intersectsWith(pheno_genes)) ++phenotype_hits;
+		}
+		if (phenotype_hits>0)
+		{
+			double pheno_score = 1.0 + sqrt(phenotype_hits);
 			pheno_score = truncf(pheno_score * 10.0) / 10.0;
 			scores.add("HPO", pheno_score);
 		}
@@ -450,7 +449,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 		}
 
 		//impact (gene-specific)
-		QList<VariantTranscript> transcript_info = v.transcriptAnnotations(i_coding);
 		for (const VariantTranscript& transcript : std::as_const(transcript_info))
 		{
 			if(transcript.impact==VariantImpact::HIGH)
@@ -536,7 +534,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
-- use HPO<>gene set instead of regions to speed up (make sure to convert both to approved symbols)
 - splicing or impact
 - score by transcript, not by gene
 	- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)

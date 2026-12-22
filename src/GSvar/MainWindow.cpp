@@ -6975,29 +6975,18 @@ void MainWindow::variantRanking(QString algorithm, PhenotypeList pheno_preset, b
 	NGSD db;
 
 		//create phenotype list
-		QHash<Phenotype, BedFile> phenotype_rois;
+		QHash<Phenotype, GeneSet> phenotype_genes;
 		PhenotypeList phenotypes = pheno_preset;
 		if (phenotypes.isEmpty()) phenotypes = getPhenotypeList(title);
 		if (phenotypes.isEmpty()) return;
 		for (const Phenotype& pheno : std::as_const(phenotypes))
 		{
-			//pheno > genes
-			GeneSet genes = db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
-
-			//genes > roi
-			BedFile roi;
-			for (const QByteArray& gene : std::as_const(genes))
-			{
-				roi.add(GlobalServiceProvider::geneToRegions(gene, db));
-			}
-			roi.merge();
-
-			phenotype_rois[pheno] = roi;
+			phenotype_genes[pheno] = db.phenotypeToGenes(db.phenotypeIdByAccession(pheno.accession()), true);
 		}
 
 		//score
 		VariantScores::Parameters parameters;
-		VariantScores::Result result = VariantScores::score(algorithm.toUtf8(), variants_, phenotype_rois, parameters);
+		VariantScores::Result result = VariantScores::score(algorithm.toUtf8(), variants_, phenotype_genes, parameters);
 
 		//update variant list
 		VariantScores::annotate(variants_, result, true);

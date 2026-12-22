@@ -59,9 +59,8 @@ public:
 			timer.restart();
 		}
 
-		//get HPO regions from NGSD
-		QHash<QByteArray, BedFile> gene2region_cache;
-		QHash<Phenotype, BedFile> phenotype_rois;
+		//get HPO genes from NGSD
+		QHash<Phenotype, GeneSet> phenotype_genes;
 		foreach(QString hpo_id, hpo_ids)
 		{
 			hpo_id = hpo_id.trimmed();
@@ -75,32 +74,18 @@ public:
 				continue;
 			}
 			
-			//pheno > genes > roi
-			BedFile roi;
-			GeneSet genes = db.phenotypeToGenes(term_id, true);
-			for (const QByteArray& gene : std::as_const(genes))
-			{
-				if (!gene2region_cache.contains(gene))
-				{
-					gene2region_cache[gene] = db.geneToRegions(gene, Transcript::ENSEMBL, "gene", true);
-				}
-				roi.add(gene2region_cache[gene]);
-			}
-			roi.extend(5000);
-			roi.merge();
-
-			phenotype_rois[db.phenotype(term_id)] = roi;
+			phenotype_genes[db.phenotype(term_id)] = db.phenotypeToGenes(term_id, true);
 		}
 		if (debug)
 		{
-			out << "Getting HPO regions from NGSD took: " << Helper::elapsedTime(timer) << Qt::endl;
+			out << "Getting HPO genes from NGSD took: " << Helper::elapsedTime(timer) << Qt::endl;
 			timer.restart();
 		}
 
 		//rank
 		VariantScores::Parameters parameters;
 		parameters.use_ngsd_classifications = !getFlag("skip_ngsd_classifications");
-		VariantScores::Result result = VariantScores::score(algorithm, variants, phenotype_rois, parameters);
+		VariantScores::Result result = VariantScores::score(algorithm, variants, phenotype_genes, parameters);
 		VariantScores::annotate(variants, result, add_explanation);
 		if (debug)
 		{
