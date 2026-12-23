@@ -2197,11 +2197,11 @@ void MVHub::loadDataFromCM(int debug_level)
 		{
 			QString sap_id = cmid2sapid[cm_id];
 
-			//check that SAP ID is not used by other sample
-			QString mvh_case_id = mvh_db.getValue("SELECT cm_id FROM case_data WHERE sap_id='"+sap_id+"'").toString();
-			if (!mvh_case_id.isEmpty() && mvh_case_id!=cm_id && cmid2network[cm_id]!=dpm_network)
+			//check that SAP ID is not used by other sample (except for oncological cases)
+			QStringList mvh_case_ids = mvh_db.getValues("SELECT cm_id FROM case_data WHERE sap_id='"+sap_id+"' AND cm_id!='"+cm_id+"'");
+			if (!mvh_case_ids.isEmpty() && cmid2network[cm_id]!=dpm_network)
 			{
-				addOutputLine("Skipping sample with CM ID '" + cm_id + "': SAP ID '"+sap_id+"' already used by sample with CM ID '" + mvh_case_id + "'!");
+				addOutputLine("Skipping sample with CM ID '" + cm_id + "': SAP ID '"+sap_id+"' already used by CM IDs: " + mvh_case_ids.join(", ") + "!");
 				continue;
 			}
 
