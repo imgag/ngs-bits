@@ -2064,8 +2064,10 @@ void MVHub::loadDataFromCM(int debug_level)
 
 		QHash<QString, QStringList> cmid2data;
 		QHash<QString, QString> cmid2sapid;
+		QHash<QString, QString> cmid2network;
 		int c_cm_consent = colOf("consent signed [CM]");
 		int c_confirmation = colOf("export confirmation");
+		const QString dpm_network = "Deutsches Netzwerk für Personalisierte Medizin";
 
 		//get RedCap data from API
 		HttpHeaders headers;
@@ -2119,6 +2121,7 @@ void MVHub::loadDataFromCM(int debug_level)
 			cmid2data[cm_id] << line;
 			QString sap_id = root.namedItem("pat_id").toElement().text().trimmed();
 			if (!sap_id.isEmpty()) cmid2sapid[cm_id] = sap_id;
+			cmid2network[cm_id] = root.namedItem("network_title").toElement().text().trimmed();
 
 			//add table line
 			int r = ui_.table->rowCount();
@@ -2169,6 +2172,24 @@ void MVHub::loadDataFromCM(int debug_level)
 			}
 		}
 
+		//mark duplicate SAP IDs in DPM cases
+		QHash<QString, QStringList> sapid2cmids;
+		for (auto it=cmid2sapid.begin(); it!=cmid2sapid.end(); ++it)
+		{
+			sapid2cmids[it.value()] << it.key();
+		}
+		for (auto it=sapid2cmids.begin(); it!=sapid2cmids.end(); ++it)
+		{
+			if (it.value().count()<2) continue;
+			foreach (const QString& cm_id, it.value())
+			{
+				if (cmid2network[cm_id]==dpm_network)
+				{
+					cmid2messages_[cm_id] << "Several casese with this SAP ID";
+				}
+			}
+		}
+
 		//insert/update data in MVH database
 		SqlQuery query = mvh_db.getQuery();
 		query.prepare("INSERT INTO case_data (cm_id, cm_data, sap_id) VALUES (:0,:1,:2) ON DUPLICATE KEY UPDATE cm_data=VALUES(cm_data), sap_id=VALUES(sap_id)");
@@ -2176,11 +2197,11 @@ void MVHub::loadDataFromCM(int debug_level)
 		{
 			QString sap_id = cmid2sapid[cm_id];
 
-			//check that SAP ID is not used by other sample
-			QString mvh_case_id = mvh_db.getValue("SELECT cm_id FROM case_data WHERE sap_id='"+sap_id+"'").toString();
-			if (!mvh_case_id.isEmpty() && mvh_case_id!=cm_id)
+			//check that SAP ID is not used by other sample (except for oncological cases)
+			QStringList mvh_case_ids = mvh_db.getValues("SELECT cm_id FROM case_data WHERE sap_id='"+sap_id+"' AND cm_id!='"+cm_id+"'");
+			if (!mvh_case_ids.isEmpty() && cmid2network[cm_id]!=dpm_network)
 			{
-				addOutputLine("Skipping sample with CM ID '" + cm_id + "': SAP ID '"+sap_id+"' already used by sample with CM ID '" + mvh_case_id + "'!");
+				addOutputLine("Skipping sample with CM ID '" + cm_id + "': SAP ID '"+sap_id+"' already used by CM IDs: " + mvh_case_ids.join(", ") + "!");
 				continue;
 			}
 
