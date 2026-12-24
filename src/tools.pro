@@ -110,6 +110,7 @@ TOOLS_NGS = \
 	VariantFilterRegions \ 
 	VariantQC \ 
 	VcfAdd \ 
+	VcfAllelicPrimitives \
 	VcfAnnotateConsequence \ 
 	VcfAnnotateFrequency \ 
 	VcfAnnotateFromBed \ 

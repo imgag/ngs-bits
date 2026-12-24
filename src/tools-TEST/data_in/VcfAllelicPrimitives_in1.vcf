@@ -1,0 +1,26 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr1,length=1000000>
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele counts">
+##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequencies">
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Site depth">
+##INFO=<ID=ANN,Number=A,Type=String,Description="Allele annotation">
+##INFO=<ID=FLAG,Number=0,Type=Flag,Description="Flag">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Likelihoods">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1	S2
+chr1	100	snp	A	C	50	PASS	DP=20;FLAG	GT:DP:AD:PL	0/1:20:10,10:30,0,30	./.:0:0,0:0,0,0
+chr1	200	insertion	A	ATG	40	PASS	DP=20	GT:DP	1/1:20	0|1:15
+chr1	300	deletion	ACG	A	40	PASS	DP=20	GT:DP	0/1:20	0|0:15
+chr1	400	mnp	AC	GT	60	PASS	AC=2;AF=0.5;DP=40;ANN=both;FLAG	GT:DP:AD:PL	0/1:20:10,10:30,0,30	1|.:20:0,20:60,30,0
+chr1	500	internal_snp	ACGT	ATGT	61	PASS	AC=1;AF=0.25;DP=40;ANN=one	GT:DP	0/1:20	0/0:20
+chr1	600	complex_insertion	ACGT	ATCGTT	62	PASS	AC=1;AF=0.25;DP=40;ANN=ins	GT:DP	0/1:20	.:0
+chr1	700	complex_deletion	ACGTA	ATA	63	PASS	AC=2;AF=0.5;DP=40;ANN=del	GT:DP	1/1:20	0|0:20
+chr1	800	shared	AC	GT,GC	64	PASS	AC=1,2;AF=0.25,0.5;DP=40;ANN=first,second;FLAG	GT:DP:AD	1/2:20:0,5,15	2|.:10:0,0,10
+chr1	900	multisnp	A	T,C	65	PASS	AC=1,2;AF=0.25,0.5;DP=40;ANN=first,second	GT:DP	1/2:20	0/2:20
+chr1	1000	mixed	ACG	ATG,A	66	PASS	AC=1,1;AF=0.25,0.25;DP=40;ANN=snp,del	GT:DP	1/2:20	0|2:20
+chr1	1100	mismatch_indel	AC	GTT	67	PASS	DP=20	GT:DP	0/1:20	1:10
+chr1	1200	repeat	CAAAAG	CAAAGT	68	PASS	DP=20	GT:DP	1/1:20	./1:10
+chr1	1300	polyploid	AC	GT	69	PASS	DP=30	GT:DP	0/1/1:30	.:0
+chr1	1400	large_count	AC	GT	70.1234567	PASS	AC=1000000;AF=0.123456789	GT:DP	0/1:20	1:10
