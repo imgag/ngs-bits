@@ -1,0 +1,30 @@
+##fileformat=VCFv4.2
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele counts">
+##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequencies">
+##INFO=<ID=IA,Number=A,Type=String,Description="Per ALT">
+##INFO=<ID=IR,Number=R,Type=String,Description="Per allele">
+##INFO=<ID=IG,Number=G,Type=String,Description="Per genotype">
+##INFO=<ID=SITE,Number=1,Type=String,Description="Site annotation">
+##INFO=<ID=PAIR,Number=2,Type=String,Description="Fixed pair, not per ALT">
+##INFO=<ID=VAR,Number=.,Type=String,Description="Variable, not per allele">
+##INFO=<ID=FLAG,Number=0,Type=Flag,Description="Flag">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=FA,Number=A,Type=String,Description="Per ALT">
+##FORMAT=<ID=FR,Number=R,Type=String,Description="Per allele">
+##FORMAT=<ID=FG,Number=G,Type=String,Description="Per genotype">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Phred likelihoods">
+##FORMAT=<ID=GL,Number=G,Type=Float,Description="Log likelihoods">
+##FORMAT=<ID=GP,Number=G,Type=Float,Description="Genotype probabilities">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=ADF,Number=R,Type=Integer,Description="Forward allelic depths">
+##FORMAT=<ID=ADR,Number=R,Type=Integer,Description="Reverse allelic depths">
+##FORMAT=<ID=PAIR,Number=2,Type=String,Description="Fixed pair">
+##FORMAT=<ID=VAR,Number=.,Type=String,Description="Variable values">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	DIPLOID	HAPLOID	TRIPLOID
+chr1	100	reorder	A	T,C	.	PASS	AC=1,2;AF=0.1,0.2;IA=t,c;IR=r,t,c;IG=00,01,11,02,12,22;SITE=x;PAIR=p,q;VAR=v,w;FLAG	GT:FA:FR:FG:PL:GL:GP:AD:PAIR:VAR	2|1:t,c:r,t,c:00,01,11,02,12,22:0,10,20,30,40,50:0,-1,-2,-3,-4,-5:0.1,0.2,0.3,0.1,0.2,0.1:10,3,7:p,q:v,w	2:t,c:r,t,c:0,1,2:0,10,20:.:.:0,0,8:p,q:v,w	0/1/2:t,c:r,t,c:000,001,011,111,002,012,112,022,122,222:0,10,20,30,40,50,60,70,80,90:.:.:6,4,2:p,q:v,w
+chr1	200	collapse	AC	GT,GC	50	PASS	AC=1,2;AF=0.1,0.2;IA=t,c;IR=r,s,s;IG=00,01,11,02,12,22;SITE=x;PAIR=p,q;VAR=v,w;FLAG	GT:FA:FR:FG:AD:ADF:ADR:PAIR:VAR	1/2:t,c:r,t,c:00,01,11,02,12,22:10,3,7:5,1,4:5,2,3:p,q:v,w	2:t,c:r,t,c:0,1,2:0,0,8:0,0,4:0,0,4:p,q:v,w	0/1/2:t,c:r,t,c:000,001,011,111,002,012,112,022,122,222:6,4,2:3,2,1:3,2,1:p,q:v,w
+chr1	300	malformed	A	T,C	50	PASS	IA=t;IR=r,t;IG=00,01,11,02,12;PAIR=p;VAR=v,w	GT:FA:FR:FG:PL:AD:PAIR	1/2:t:r,t:0,1,2,3,4:0,10,20,30,40:10,5:p	.:.:.:.:.:.:.	././.:.:.:.:.:.:.
+chr1	400	no_gt	A	T,C	50	PASS	IG=00,01,11,02,12,22	PL:AD	0,10,20,30,40,50:10,3,7	0,10,20:0,0,8	0,10,20,30,40,50,60,70,80,90:6,4,2
+chr1	500	partial_missing	A	T,C	50	PASS	AC=.,2;AF=.,0.2;IA=t,.;IR=r,.,c	GT:FA:FR:PL:AD	./1:t,.:r,.,c:0,10,20,30,40,50:10,.,7	.:.:.:.:.	0|1/2:t,.:r,.,c:.:6,4,.
+chr1	600	missing_collapse	AC	GT,GC	50	PASS	AC=.,2;AF=.,0.2	GT:AD:PL	1/2:10,.,7:0,10,20,30,40,50	.:.:.	0/1/2:6,4,.:.
+chr1	700	padded	ACG	TCG,AG	50	PASS	IA=t,d;IR=r,t,d	GT:AD:PL	1/2:10,3,7:0,10,20,30,40,50	2:0,0,8:0,10,20	0/1/2:6,4,2:0,10,20,30,40,50,60,70,80,90

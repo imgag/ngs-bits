@@ -1,0 +1,7 @@
+##fileformat=VCFv4.2
+##INFO=<ID=TYPE,Number=A,Type=String,Description="The type of allele, either snp, mnp, ins, del, or complex.">
+##INFO=<ID=LEN,Number=A,Type=Integer,Description="allele length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+chr1	100	.	A	G	30	PASS	LEN=1;TYPE=snp
+chr1	101	.	C	T	30	PASS	LEN=1;TYPE=snp
+chr1	200	snp	A	G	.	PASS	.
