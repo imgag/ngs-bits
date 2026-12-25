@@ -157,4 +157,55 @@ private:
 		checkAnnotations("out/VcfAllelicPrimitives_out4.vcf");
 	}
 
+	TEST_METHOD(delayed_stdin)
+	{
+		QFile input(TESTDATA("data_in/VcfAllelicPrimitives_in3.vcf"));
+		IS_TRUE(input.open(QIODevice::ReadOnly));
+		QByteArray data = input.readAll();
+		//Also cover a final record without a newline.
+		while (data.endsWith('\n') || data.endsWith('\r')) data.chop(1);
+		int header_start = data.indexOf("#CHROM");
+		IS_TRUE(header_start>=0);
+		int header_end = data.indexOf('\n', header_start)+1;
+		IS_TRUE(header_end>header_start);
+
+		QString tool = QFile::exists("VcfAllelicPrimitives.exe") ? "VcfAllelicPrimitives.exe" : "VcfAllelicPrimitives";
+		QProcess process;
+		process.start(QDir::current().absoluteFilePath(tool), {"-out", "out/VcfAllelicPrimitives_delayed.vcf"});
+		IS_TRUE(process.waitForStarted());
+		//An open pipe with no available data is not EOF.
+		IS_FALSE(process.waitForFinished(200));
+		//Pause both in the middle of the column header and between header and records.
+		QByteArrayList chunks{data.left(header_start+3), data.mid(header_start+3, header_end-header_start-3), data.mid(header_end)};
+		for (const QByteArray& chunk : chunks)
+		{
+			I_EQUAL(process.write(chunk), chunk.size());
+			while (process.bytesToWrite()>0) IS_TRUE(process.waitForBytesWritten());
+			IS_FALSE(process.waitForFinished(200));
+		}
+		process.closeWriteChannel();
+		IS_TRUE(process.waitForFinished());
+		I_EQUAL(process.exitStatus(), QProcess::NormalExit);
+		I_EQUAL(process.exitCode(), 0);
+		COMPARE_FILES("out/VcfAllelicPrimitives_delayed.vcf", TESTDATA("data_out/VcfAllelicPrimitives_out3.vcf"));
+	}
+
+	TEST_METHOD(stdin_without_column_header)
+	{
+		QString tool = QFile::exists("VcfAllelicPrimitives.exe") ? "VcfAllelicPrimitives.exe" : "VcfAllelicPrimitives";
+		for (const QByteArray& data : QByteArrayList{QByteArray(), "##fileformat=VCFv4.2\n"})
+		{
+			QProcess process;
+			process.setProcessChannelMode(QProcess::MergedChannels);
+			process.start(QDir::current().absoluteFilePath(tool), QStringList());
+			IS_TRUE(process.waitForStarted());
+			if (!data.isEmpty()) I_EQUAL(process.write(data), data.size());
+			process.closeWriteChannel();
+			IS_TRUE(process.waitForFinished());
+			I_EQUAL(process.exitStatus(), QProcess::NormalExit);
+			IS_TRUE(process.exitCode()!=0);
+			IS_TRUE(process.readAll().contains("Missing VCF column header"));
+		}
+	}
+
 };

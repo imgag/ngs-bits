@@ -428,28 +428,16 @@ private:
 	{
 		QString in = getInfile("in"), out = getOutfile("out");
 		if (!in.isEmpty() && !out.isEmpty() && QFileInfo(in).absoluteFilePath()==QFileInfo(out).absoluteFilePath()) THROW(ArgumentException, "Input and output files must be different when streaming!");
-		QSharedPointer<VersatileFile> input;
-		QSharedPointer<QFile> stdin_file;
-		if (in.isEmpty())
-		{
-			// Use the descriptor to avoid mixing CRT text buffering with Qt on Windows.
-			stdin_file.reset(new QFile());
-			if (!stdin_file->open(0, QIODevice::ReadOnly | QIODevice::Text)) THROW(FileAccessException, "Could not open STDIN for reading!");
-		}
-		else
-		{
-			input.reset(new VersatileFile(in));
-			input->open(QIODevice::ReadOnly | QIODevice::Text);
-		}
+		VersatileFile input(in, true);
+		input.open(QIODevice::ReadOnly | QIODevice::Text);
 		auto output = Helper::openFileForWriting(out, true);
 		QSet<QByteArray> headers;
 		int line_number = 0;
-		while (stdin_file ? !stdin_file->atEnd() : !input->atEnd())
+		while (!input.atEnd())
 		{
-			QByteArray line = stdin_file ? stdin_file->readLine() : input->readLine();
-			++line_number;
-			while (line.endsWith('\n') || line.endsWith('\r')) line.chop(1);
+			QByteArray line = input.readLine(true);
 			if (line.isEmpty()) continue;
+			++line_number;
 			if (line.startsWith('#'))
 			{
 				if (headers.contains(line)) continue;
