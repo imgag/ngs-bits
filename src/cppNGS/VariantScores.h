@@ -39,7 +39,7 @@ public:
 	//Returns the algorithm description.
 	static QByteArray description(QByteArray algorithm);
 
-	//Returns variant scores using gene symbols from coding_and_splicing. Throws an error if the input is invalid.
+	//Returns the highest transcript score per variant using coding_and_splicing. Throws an error if the input is invalid.
 	static Result score(QByteArray algorithm, const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters);
 
 	//Annotates a variant list with the scoring result. Returns the number of variants that were scored.
@@ -51,23 +51,21 @@ private:
 	static Result score_GSvar_v3(const VariantList& variants, const QHash<Phenotype, GeneSet>& phenotype_genes, const Parameters& parameters);
 };
 
-//Helper struct for scoring
+//Helper struct for transcript scoring
 class CategorizedScores
   : protected QHash<QByteArray, QHash<QByteArray, double>>
 {
 public:
-	//Adds score (not gene-specific)
+	//Adds a transcript-independent score.
 	void add(const QByteArray& category, double value);
-	//Adds score for a specific gene
-	void add(const QByteArray& category, double value, const QByteArray& gene);
+	//Adds score for a specific transcript.
+	void add(const QByteArray& category, double value, const QByteArray& transcript);
 
-	//Returns the maximum score of all genes
-	double score(QByteArrayList& best_genes) const;
+	//Returns the maximum transcript score. Ties are resolved by input order.
+	double score(const QByteArrayList& transcripts, QByteArray& best_transcript) const;
 
-	//Returns the explanations for the given gene. If an empty gene is given, only the gene-independent scores are returned.
-	QByteArrayList explainations(const QByteArray& gene) const;
-	//Returns the explanations for the given genes.
-	QByteArrayList explainations(const QByteArrayList& best_genes) const;
+	//Returns explanations for one transcript, or only shared scores if it is empty.
+	QByteArrayList explainations(const QByteArray& transcript) const;
 };
 
 #endif // VARIANTSCORES_H

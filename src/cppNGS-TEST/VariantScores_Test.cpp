@@ -1,5 +1,6 @@
 #include "TestFramework.h"
 #include "VariantScores.h"
+#include "FilterCascade.h"
 
 TEST_CLASS(VariantScores_Test)
 {
@@ -56,6 +57,7 @@ private:
 			QByteArray transcript = "OLD_SYMBOL:ENST00000247087.10:missense_variant:MODERATE:exon5/6:c.2803G>A:p.Ala935Thr:";
 			QByteArray second_transcript = transcript;
 			second_transcript.replace("OLD_SYMBOL", "SECOND");
+			second_transcript.replace("ENST00000247087.10", "ENST00000247088.1");
 			variants[i].annotations()[i_coding] = transcript + "," + second_transcript + "," + transcript;
 		}
 		VariantScores::Parameters parameters;
@@ -98,6 +100,62 @@ private:
 		for (int i=0; i<variants.count(); ++i) F_EQUAL(empty_sets.scores[i], baseline.scores[i]);
 	}
 
+	TEST_METHOD(transcript_scoring)
+	{
+		VariantList variants;
+		variants.load(TESTDATA("data_in/VariantScores_in1.GSvar.gz"));
+		variants.resize(1);
+		variants[0].annotations()[variants.annotationIndexByName("classification")] = "5";
+		variants[0].annotations()[variants.getSampleHeader().sampleColumns(true)[0]] = "het";
+		variants[0].annotations()[variants.annotationIndexByName("gene_info")].clear();
+		int i_omim = variants.annotationIndexByName("OMIM", true, false);
+		if (i_omim!=-1) variants[0].annotations()[i_omim].clear();
+		variants[0].annotations()[variants.annotationIndexByName("SpliceAi")].clear();
+		int i_coding = variants.annotationIndexByName("coding_and_splicing");
+		QByteArray low = "FIRST:ENST00000247087.10:synonymous_variant:LOW:exon5/6:c.2803G>A:p.Ala935Thr:";
+		QByteArray high = "SECOND:ENST00000247088.1:stop_gained:HIGH:exon5/6:c.2803G>A:p.Ala935Thr:";
+		variants[0].annotations()[i_coding] = low;
+		QHash<Phenotype, GeneSet> phenotype_genes;
+		Phenotype first("HP0000001", "All");
+		Phenotype second("HP0003002", "Breast carcinoma");
+		phenotype_genes[first] = GeneSet();
+		VariantScores::Parameters parameters;
+		double baseline = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0];
+		IS_TRUE(baseline>=0);
+		variants[0].annotations()[i_coding] = low + "," + high;
+		VariantScores::Result result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 2.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247088.1]");
+
+		//HPO evidence from one gene must not be combined with another gene's impact.
+		phenotype_genes[first].insert("FIRST");
+		result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 2.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247087.10]");
+		phenotype_genes[second].insert("SECOND");
+		result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 4.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247088.1]");
+
+		//Transcripts of the same gene remain separate; only the winner is reported.
+		high.replace("SECOND", "FIRST");
+		variants[0].annotations()[i_coding] = low + "," + high;
+		result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 4.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247088.1]");
+		IS_FALSE(result.score_explanations[0].contains("[ENST00000247087.10]"));
+
+		//Tied transcripts produce one explanation block in annotation order.
+		high.replace(":HIGH:", ":LOW:");
+		variants[0].annotations()[i_coding] = low + "," + high;
+		result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 2.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247087.10]");
+		IS_FALSE(result.score_explanations[0].contains("[ENST00000247088.1]"));
+		I_EQUAL(VariantScores::annotate(variants, result, true), 1);
+		S_EQUAL(variants[0].annotations()[variants.annotationIndexByName("GSvar_score_explanations")], result.score_explanations[0].join(" "));
+	}
+
 	TEST_METHOD(spliceai_impact)
 	{
 		VariantList variants;
@@ -124,17 +182,58 @@ private:
 			{
 				QByteArrayList parts = QByteArray("TEST_GENE|0|0|0|0|6|-15|-2|14").split('|');
 				parts[field] = QByteArray::number(delta);
-				variants[0].annotations()[i_spliceai] = parts.join('|');
 				double expected_increase = delta>=0.8 ? 2.0 : (delta>=0.5 ? 1.0 : 0.0);
-				F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + expected_increase));
+				for (const QByteArray& symbol : QByteArrayList{"TEST_GENE", "TEST_GENE_ENST00000367618"})
+				{
+					parts[0] = symbol;
+					variants[0].annotations()[i_spliceai] = parts.join('|');
+					F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + expected_increase));
+				}
 			}
 		}
-		//Multiple genes and repeated entries must not accumulate impact points.
+		//Entries for genes without an annotated transcript do not contribute.
 		variants[0].annotations()[i_spliceai] = "TEST_GENE|0.5|0|0|0|6|-15|-2|14,OTHER|0|0|0.8|0|6|-15|-2|14,OTHER|0.8|0|0|0|6|-15|-2|14";
+		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 1.0));
+		//Repeated entries for an annotated gene must not accumulate impact points.
+		variants[0].annotations()[i_spliceai].replace("OTHER", "TEST_GENE");
 		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 2.0));
 		variants[0].annotations()[i_coding].replace(":LOW:", ":HIGH:");
 		variants[0].annotations()[i_spliceai] = "TEST_GENE|0.5|0|0|0|6|-15|-2|14";
 		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 2.0));
+
+		//A prediction naming the second transcript also applies to the first transcript.
+		QByteArray first = "TEST_GENE:ENST00000247087.10:synonymous_variant:LOW:exon5/6:c.2803G>A:p.Ala935Thr:";
+		QByteArray second = "TEST_GENE:ENST00000367618:missense_variant:MODERATE:exon5/6:c.2803G>A:p.Ala935Thr:";
+		variants[0].annotations()[i_coding] = first + "," + second;
+		variants[0].annotations()[i_spliceai] = "TEST_GENE_ENST00000367618|0.8|0|0|0|44|276|-128|-2,OTHER_ENST00000247087|1|0|0|0|44|276|-128|-2";
+		VariantScores::Result result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 2.0));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247087.10]");
+		IS_FALSE(result.score_explanations[0].contains("[ENST00000367618]"));
+
+		//The splice prefilter must parse the same GSvar format.
+		FilterSpliceEffect filter;
+		filter.setString("MaxEntScan", "LOW");
+		filter.setDouble("SpliceAi", 0.5);
+		filter.setBool("splice_site_only", false);
+		variants[0].annotations()[i_spliceai] = "TEST_GENE_ENST00000367618|0|0|0|0|44|276|-128|-2";
+		FilterResult passing(variants.count());
+		filter.apply(variants, passing);
+		IS_FALSE(passing.passing(0));
+		for (int field=1; field<=4; ++field)
+		{
+			QByteArrayList parts = QByteArray("TEST_GENE_ENST00000367618|0|0|0|0|44|276|-128|-2").split('|');
+			parts[field] = "0.8";
+			variants[0].annotations()[i_spliceai] = parts.join('|');
+			passing = FilterResult(variants.count());
+			filter.apply(variants, passing);
+			IS_TRUE(passing.passing(0));
+			filter.setBool("splice_site_only", true);
+			passing = FilterResult(variants.count());
+			filter.apply(variants, passing);
+			I_EQUAL(passing.passing(0), (field==2 || field==4));
+			filter.setBool("splice_site_only", false);
+		}
 	}
 
 	TEST_METHOD(rank_GSvar_v3)
@@ -217,6 +316,7 @@ private:
 				QByteArrayList explanations = result.score_explanations[i];
 				foreach(QByteArray explanation, explanations)
 				{
+					if (explanation.startsWith('[')) continue;
 					QByteArrayList tmp = (explanation+":").split(':');
 					score_sum += Helper::toDouble(tmp[1], explanation, variants[i].toString());
 				}

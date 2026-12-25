@@ -154,73 +154,64 @@ void CategorizedScores::add(const QByteArray& category, double value)
 	add(category, value, "*");
 }
 
-void CategorizedScores::add(const QByteArray& category, double value, const QByteArray& gene)
+void CategorizedScores::add(const QByteArray& category, double value, const QByteArray& transcript)
 {
 	//init
-	if (!operator[](gene).contains(category))
+	if (!operator[](transcript).contains(category))
 	{
-		operator[](gene)[category] = 0.0;
+		operator[](transcript)[category] = 0.0;
 	}
 
-	operator[](gene)[category] = std::max(operator[](gene)[category], value);
+	operator[](transcript)[category] = std::max(operator[](transcript)[category], value);
 }
 
-double CategorizedScores::score(QByteArrayList& best_genes) const
+double CategorizedScores::score(const QByteArrayList& transcripts, QByteArray& best_transcript) const
 {
 	double output = 0.0;
 
-	//gene-independent scores
+	//transcript-independent scores
 	const QHash<QByteArray, double>& tmp = operator[]("*");
 	for (auto it=tmp.begin(); it!=tmp.end(); ++it)
 	{
 		output += it.value();
 	}
 
-	//gene-specific scores
-	QHash<QByteArray, double> gene2score;
-    for (const QByteArray& gene : keys())
+	//Keep the first annotated transcript in case of a tie.
+	double max_score = -1.0;
+	best_transcript.clear();
+	for (const QByteArray& transcript : transcripts)
 	{
-		if (gene=="*") continue;
-
-		const QHash<QByteArray, double>& tmp = operator[](gene);
+		double transcript_score = 0.0;
+		const QHash<QByteArray, double>& tmp = operator[](transcript);
 		for (auto it=tmp.begin(); it!=tmp.end(); ++it)
 		{
-			gene2score[gene] += it.value();
+			transcript_score += it.value();
+		}
+		if (transcript_score>max_score)
+		{
+			max_score = transcript_score;
+			best_transcript = transcript;
 		}
 	}
 
-	//determine maximum score
-	double max_gene = 0.0;
-	for (auto it=gene2score.begin(); it!=gene2score.end(); ++it)
-	{
-		if (it.value()>max_gene) max_gene = it.value();
-	}
-
-	//determine best genes
-	best_genes.clear();
-	for (auto it=gene2score.begin(); it!=gene2score.end(); ++it)
-	{
-		if (it.value()==max_gene) best_genes << it.key();
-	}
-
-	return output + max_gene;
+	return output + std::max(0.0, max_score);
 }
 
-QByteArrayList CategorizedScores::explainations(const QByteArray& gene) const
+QByteArrayList CategorizedScores::explainations(const QByteArray& transcript) const
 {
 	QByteArrayList output;
 
-	//gene-independent scores
+	//transcript-independent scores
 	const QHash<QByteArray, double>& tmp = operator[]("*");
 	for (auto it=tmp.begin(); it!=tmp.end(); ++it)
 	{
 		output << it.key() + ":" + QByteArray::number(it.value(), 'f', 1);
 	}
 
-	//gene-specific scores
-	if (!gene.isEmpty())
+	//transcript-specific scores
+	if (!transcript.isEmpty())
 	{
-		const QHash<QByteArray, double>& tmp2 = operator[](gene);
+		const QHash<QByteArray, double>& tmp2 = operator[](transcript);
 		for (auto it=tmp2.begin(); it!=tmp2.end(); ++it)
 		{
 			output << it.key() + ":" + QByteArray::number(it.value(), 'f', 1);
@@ -228,23 +219,6 @@ QByteArrayList CategorizedScores::explainations(const QByteArray& gene) const
 	}
 
 	std::sort(output.begin(), output.end());
-
-	return output;
-}
-
-QByteArrayList CategorizedScores::explainations(const QByteArrayList& best_genes) const
-{
-	if  (best_genes.isEmpty())
-	{
-		return explainations("");
-	}
-
-	QByteArrayList output;
-    for (const QByteArray& gene : best_genes)
-	{
-		if (best_genes.count()>1) output << "[" + gene + "]";
-		output << explainations(gene);
-	}
 
 	return output;
 }
@@ -314,6 +288,17 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 
 		//init
 		CategorizedScores scores;
+		const QList<VariantTranscript> transcript_info = v.transcriptAnnotations(i_coding);
+		QByteArrayList transcript_ids;
+		for (const VariantTranscript& transcript : transcript_info) transcript_ids << transcript.id;
+		//Gene-level evidence applies to each of that gene's annotated transcripts.
+		auto add_gene_score = [&](const QByteArray& category, double value, const QByteArray& gene)
+		{
+			for (const VariantTranscript& transcript : transcript_info)
+			{
+				if (transcript.gene==gene) scores.add(category, value, transcript.id);
+			}
+		};
 
 		//rarity: gnomAD
 		QByteArray af_gnomad = v.annotations()[i_gnomad].trimmed();
@@ -342,23 +327,20 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			scores.add("NGSD", 0.5);
 		}
 
-		//Count each phenotype once, using the annotated transcript gene symbols directly.
-		QList<VariantTranscript> transcript_info = v.transcriptAnnotations(i_coding);
-		GeneSet genes;
+		//Count each phenotype once for the gene of the transcript being scored.
 		for (const VariantTranscript& transcript : std::as_const(transcript_info))
 		{
-			genes.insert(transcript.gene);
-		}
-		int phenotype_hits = 0;
-		for (const GeneSet& pheno_genes : phenotype_genes)
-		{
-			if (genes.intersectsWith(pheno_genes)) ++phenotype_hits;
-		}
-		if (phenotype_hits>0)
-		{
-			double pheno_score = 1.0 + sqrt(phenotype_hits);
-			pheno_score = truncf(pheno_score * 10.0) / 10.0;
-			scores.add("HPO", pheno_score);
+			int phenotype_hits = 0;
+			for (const GeneSet& pheno_genes : phenotype_genes)
+			{
+				if (pheno_genes.contains(transcript.gene)) ++phenotype_hits;
+			}
+			if (phenotype_hits>0)
+			{
+				double pheno_score = 1.0 + sqrt(phenotype_hits);
+				pheno_score = truncf(pheno_score * 10.0) / 10.0;
+				scores.add("HPO", pheno_score, transcript.id);
+			}
 		}
 
 		//disease association: HGMD variant
@@ -433,7 +415,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 						continue;
 					}
 					QByteArray gene = parts[1].trimmed();
-					scores.add("OMIM", 1.0, gene);
+					add_gene_score("OMIM", 1.0, gene);
 				}
 			}
 		}
@@ -445,20 +427,20 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			scores.add("phyloP", 0.3);
 		}
 
-		//impact (gene-specific)
+		//impact (transcript-specific)
 		for (const VariantTranscript& transcript : std::as_const(transcript_info))
 		{
 			if(transcript.impact==VariantImpact::HIGH)
 			{
-				scores.add("impact", 3.0, transcript.gene);
+				scores.add("impact", 3.0, transcript.id);
 			}
 			else if(transcript.impact==VariantImpact::MODERATE)
 			{
-				scores.add("impact", 2.0, transcript.gene);
+				scores.add("impact", 2.0, transcript.id);
 			}
 			else if(transcript.impact==VariantImpact::LOW)
 			{
-				scores.add("impact", 1.0, transcript.gene);
+				scores.add("impact", 1.0, transcript.id);
 			}
 		}
 		//SpliceAI impact (gene-specific): maximum delta score, excluding delta positions.
@@ -468,6 +450,9 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			QByteArrayList parts = entry.split('|');
 			if (parts.count()!=9) continue;
 			QByteArray gene = parts[0].trimmed();
+			//Symbols can be GENE_ENST...; use the prediction for all transcripts of that gene.
+			int transcript_suffix = gene.lastIndexOf("_ENST");
+			if (transcript_suffix!=-1) gene.truncate(transcript_suffix);
 			if (gene.isEmpty()) continue;
 			double max_delta = 0.0;
 			for (int j=1; j<=4; ++j)
@@ -478,11 +463,11 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			}
 			if (max_delta>=0.8)
 			{
-				scores.add("impact", 3.0, gene);
+				add_gene_score("impact", 3.0, gene);
 			}
 			else if (max_delta>=0.5)
 			{
-				scores.add("impact", 2.0, gene);
+				add_gene_score("impact", 2.0, gene);
 			}
 		}
 
@@ -512,15 +497,15 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 
 					if (v_genotype=="hom" && is_rec)
 					{
-						scores.add("gene_inheritance", 0.5, gene);
+						add_gene_score("gene_inheritance", 0.5, gene);
 					}
 					else if (v_genotype=="het" && is_rec && gene_hits_het[gene]>=2)
 					{
-						scores.add("gene_inheritance", 0.5, gene);
+						add_gene_score("gene_inheritance", 0.5, gene);
 					}
 					else if (v_genotype=="het" && is_dom)
 					{
-						scores.add("gene_inheritance", 0.5, gene);
+						add_gene_score("gene_inheritance", 0.5, gene);
 					}
 				}
 				if (entry.startsWith("oe_lof="))
@@ -531,7 +516,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 						double oe_lof = Helper::toDouble(oe, "gnomAD o/e LOF");
 						if (oe_lof<0.1)
 						{
-							scores.add("gene_oe_lof", 0.5, gene);
+							add_gene_score("gene_oe_lof", 0.5, gene);
 						}
 					}
 				}
@@ -544,9 +529,11 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 			scores.add("genotype_hom", 1.0);
 		}
 
-		QByteArrayList best_genes;
-		output.scores << scores.score(best_genes);
-		output.score_explanations << scores.explainations(best_genes);
+		QByteArray best_transcript;
+		output.scores << scores.score(transcript_ids, best_transcript);
+		QByteArrayList explanations = scores.explainations(best_transcript);
+		if (!best_transcript.isEmpty()) explanations.prepend("[" + best_transcript + "]");
+		output.score_explanations << explanations;
 	}
 
 
@@ -554,8 +541,7 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
-- score by transcript, not by gene
-	- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)
+- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)
 - check which causal variants are filtered out in the prefilter and try to keep them (mosaic)
 - check for recurring variants in top 10 that are not flagged as causal
 - check for variants that are not in the top 20
