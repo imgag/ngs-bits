@@ -1866,6 +1866,60 @@ private slots:
 		QCOMPARE(BamTrackDataManager::getOrCreate(view_.data(), data_.filePath("mapq.bam"))->getAlignments().count(), 2);
 	}
 
+	void bamCoverageIndelLengthsAndFrequencies()
+	{
+		view_->setRegion(Chromosome("chr22"), 1, 80);
+		writeFile("coverage-indels.sam", "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr22\tLN:100\n"
+			"ins3\t0\tchr22\t10\t30\t5M3I5M\t*\t0\t0\tAAAAAAAAAAAAA\tIIIIIIIIIIIII\n"
+			"ins1a\t0\tchr22\t10\t30\t5M1I5M\t*\t0\t0\tAAAAAAAAAAA\tIIIIIIIIIII\n"
+			"ins1b\t0\tchr22\t10\t30\t5M1I5M\t*\t0\t0\tAAAAAAAAAAA\tIIIIIIIIIII\n"
+			"del3\t0\tchr22\t10\t30\t5M3D5M\t*\t0\t0\tAAAAAAAAAA\tIIIIIIIIII\n"
+			"del2a\t0\tchr22\t10\t30\t5M2D5M\t*\t0\t0\tAAAAAAAAAA\tIIIIIIIIII\n"
+			"del2b\t0\tchr22\t10\t30\t5M2D5M\t*\t0\t0\tAAAAAAAAAA\tIIIIIIIIII\n"
+			"ref\t0\tchr22\t10\t30\t10M\t*\t0\t0\tAAAAAAAAAA\tIIIIIIIIII\n"
+			"onlydel\t0\tchr22\t40\t30\t5M2D5M\t*\t0\t0\tAAAAAAAAAA\tIIIIIIIIII\n"
+			"endins\t0\tchr22\t60\t30\t5M1I\t*\t0\t0\tAAAAAA\tIIIIII\n");
+		const QString bam_path = data_.filePath("coverage-indels.bam");
+		{
+			BamReader reader(data_.filePath("coverage-indels.sam"));
+			BamWriter writer(bam_path);
+			writer.writeHeader(reader);
+			BamAlignment al;
+			while (reader.getNextAlignment(al)) writer.writeAlignment(al);
+		}
+		QCOMPARE(sam_index_build(bam_path.toUtf8().constData(), 0), 0);
+		QScopedPointer<BamCoverageTrack> coverage(BamCoverageTrack::createTrack(view_.data(), bam_path, ""));
+		QVERIFY(coverage);
+		coverage->resize(SharedData::settings().label_width + 4 + 320, 100);
+		coverage->show();
+		const auto popup_text = [&](int position) -> QString
+		{
+			const int x = SharedData::settings().label_width + 2 + (position - 1) * 4 + 2;
+			QTest::mouseClick(coverage.get(), Qt::LeftButton, Qt::NoModifier, QPoint(x, 50));
+			auto* popup = coverage->findChild<QDialog*>();
+			if (!popup) return QString();
+			const QString info = popup->findChild<QLabel*>()->text();
+			delete popup;
+			return info;
+		};
+		const QString info = popup_text(15);
+		QVERIFY2(info.contains("Depth: 4\n"), qPrintable(info));
+		QVERIFY2(info.contains("Insertions (1 bp): 2 (AF: 50.00%)\nInsertions (3 bp): 1 (AF: 25.00%)\n"), qPrintable(info));
+		QVERIFY2(info.contains("Deletions (2 bp): 2 (AF: 33.33%)\nDeletions (3 bp): 1 (AF: 20.00%)"), qPrintable(info));
+		//Deletions retain their full event length at every deleted reference base.
+		const QString next = popup_text(16);
+		QVERIFY(next.contains("Deletions (2 bp): 2 (AF: 33.33%)"));
+		QVERIFY(next.contains("Deletions (3 bp): 1 (AF: 20.00%)"));
+		QVERIFY(!next.contains("Insertions"));
+		QVERIFY(popup_text(45).contains("Deletions (2 bp): 1 (AF: 100.00%)"));
+		QVERIFY(popup_text(65).contains("Insertions (1 bp): 1 (AF: n/a)"));
+		coverage->parameters().setInt("min MQ", 31);
+		const QString filtered = popup_text(15);
+		QVERIFY(filtered.contains("Depth: 0\n"));
+		QVERIFY(!filtered.contains("Insertions"));
+		QVERIFY(!filtered.contains("Deletions"));
+	}
+
 	void bamCoverageReadFiltersAreShared()
 	{
 		view_->setRegion(Chromosome("chr22"), 1, 80);

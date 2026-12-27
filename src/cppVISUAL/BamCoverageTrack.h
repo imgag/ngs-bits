@@ -6,6 +6,7 @@
 #include "BamTrackData.h"
 
 #include <QSharedPointer>
+#include <QMap>
 
 struct CPPVISUALSHARED_EXPORT BaseCoverage // stores coverage at a given genome pos
 {
@@ -23,8 +24,8 @@ struct CPPVISUALSHARED_EXPORT BaseCoverage // stores coverage at a given genome 
 	int reverse_t =0;
 	int reverse_n =0;
 
-	int insertions =0;
-	int deletions =0;
+	QMap<int, int> insertions; //indel length -> supporting read count
+	QMap<int, int> deletions;
 	int methylated_count =0;
 	int unmethylated_count =0;
 

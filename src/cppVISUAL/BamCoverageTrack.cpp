@@ -160,7 +160,7 @@ void BamCoverageTrack::storeCoverage()
 			}
 			else if (data.event == BamAlignmentWrapper::INSERTION)
 			{
-				if (base_idx >= 0 && base_idx < coverage_.length()) coverage_[base_idx].insertions++;
+				if (base_idx >= 0 && base_idx < coverage_.length()) ++coverage_[base_idx].insertions[data.length];
 			}
 			else if (data.event == BamAlignmentWrapper::DELETION)
 			{
@@ -169,7 +169,7 @@ void BamCoverageTrack::storeCoverage()
 					int idx = base_idx + i;
 					if (idx < 0 || idx >= coverage_.length()) continue;
 					BaseCoverage& cov = coverage_[idx];
-					cov.deletions++;
+					++cov.deletions[data.length];
 				}
 			}
 		}
@@ -360,11 +360,15 @@ QString BamCoverageTrack::getCoverageText(const BaseCoverage& cov, int coverage_
 					.arg(b.rev);
 	}
 
-	if (cov.insertions != 0 || cov.deletions != 0)
+	for (auto it = cov.insertions.cbegin(); it != cov.insertions.cend(); ++it)
 	{
-		info += QString("Insertions: %1\nDeletions: %2\n")
-					.arg(cov.insertions)
-					.arg(cov.deletions);
+		const QString af = cov.total() > 0 ? QString::number(100.0 * it.value() / cov.total(), 'f', 2) + "%" : "n/a";
+		info += QString("Insertions (%1 bp): %2 (AF: %3)\n").arg(it.key()).arg(it.value()).arg(af);
+	}
+	for (auto it = cov.deletions.cbegin(); it != cov.deletions.cend(); ++it)
+	{
+		const double af = 100.0 * it.value() / (it.value() + cov.total());
+		info += QString("Deletions (%1 bp): %2 (AF: %3%)\n").arg(it.key()).arg(it.value()).arg(af, 0, 'f', 2);
 	}
 
 	return info;
