@@ -430,6 +430,16 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 		//impact (transcript-specific)
 		for (const VariantTranscript& transcript : std::as_const(transcript_info))
 		{
+			//Use one relevance bonus per transcript, even if several flags apply.
+			if (transcript.flags.contains("MS") || transcript.flags.contains("MC"))
+			{
+				scores.add("transcript_relevance", 0.5, transcript.id);
+			}
+			else if (transcript.flags.contains("EC") || transcript.flags.contains("GP"))
+			{
+				scores.add("transcript_relevance", 0.3, transcript.id);
+			}
+
 			if(transcript.impact==VariantImpact::HIGH)
 			{
 				scores.add("impact", 3.0, transcript.id);
@@ -541,7 +551,6 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
-- only specific transcripts, or add scores for relevant transcripts (MANE, Preferred, Ensembl canonical)
 - check which causal variants are filtered out in the prefilter and try to keep them (mosaic)
 - check for recurring variants in top 10 that are not flagged as causal
 - check for variants that are not in the top 20

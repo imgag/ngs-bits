@@ -7,6 +7,42 @@ TEST_CLASS(VariantList_Test)
 {
 private:
 
+	TEST_METHOD(VariantTranscript_parsing)
+	{
+		QByteArray prefix = "GENE:ENST00000493901.1:missense_variant:MODERATE:exon1/2:c.1A>G:p.Met1Val";
+		VariantTranscript trans = Variant::parseTranscriptString(prefix + ": MS &GB&MS&&UNKNOWN : PF00069 ").at(0);
+		I_EQUAL(trans.flags.count(), 3);
+		IS_TRUE(trans.flags.contains("MS"));
+		IS_TRUE(trans.flags.contains("GB"));
+		IS_TRUE(trans.flags.contains("UNKNOWN"));
+		S_EQUAL(trans.domain, "PF00069");
+		S_EQUAL(trans.toString(':'), prefix + ":GB&MS&UNKNOWN:PF00069");
+		VariantTranscript roundtrip = Variant::parseTranscriptString(trans.toString(':')).at(0);
+		IS_TRUE(roundtrip.flags==trans.flags);
+		S_EQUAL(roundtrip.domain, trans.domain);
+		QByteArray pipe_format = prefix + ":GB&MS&UNKNOWN:PF00069";
+		S_EQUAL(trans.toString('|'), pipe_format.replace(':', '|'));
+		trans = Variant::parseTranscriptString(prefix + "::").at(0);
+		IS_TRUE(trans.flags.isEmpty());
+		IS_TRUE(trans.domain.isEmpty());
+		S_EQUAL(trans.toString(':'), prefix + "::");
+		//Legacy eight-field input retains the domain without inventing flags.
+		trans = Variant::parseTranscriptString(prefix + ":MS").at(0);
+		IS_TRUE(trans.flags.isEmpty());
+		S_EQUAL(trans.domain, "MS");
+		//Legacy seven-field input has neither flags nor domains.
+		trans = Variant::parseTranscriptString(prefix).at(0);
+		IS_TRUE(trans.flags.isEmpty());
+		IS_TRUE(trans.domain.isEmpty());
+		S_EQUAL(trans.toString(':'), prefix + "::");
+		trans = Variant::parseTranscriptString(prefix + ":MC:PF00069").at(0);
+		IS_TRUE(trans.flags.contains("MC"));
+		S_EQUAL(trans.domain, "PF00069");
+		I_EQUAL(Variant::parseTranscriptString(prefix + "," + prefix + ":PF00069," + prefix + ":GP:PF00069").count(), 3);
+		IS_THROWN(ProgrammingException, Variant::parseTranscriptString("GENE:ENST00000493901.1:missense_variant:MODERATE:exon1/2:c.1A>G"));
+		IS_THROWN(ProgrammingException, Variant::parseTranscriptString(prefix + ":::"));
+	}
+
 
 	TEST_METHOD(VariantTranscript_idWithoutVersion)
 	{

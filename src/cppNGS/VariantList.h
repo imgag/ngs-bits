@@ -10,6 +10,7 @@
 #include "VcfLine.h"
 #include "VariantImpact.h"
 #include <QDebug>
+#include <QSet>
 
 ///Transcript-specific consequence of a variant e.g. from VariantAnnotateConseqence or VEP
 struct CPPNGSSHARED_EXPORT VariantTranscript
@@ -21,6 +22,7 @@ struct CPPNGSSHARED_EXPORT VariantTranscript
 	QByteArray exon;
 	QByteArray hgvs_c;
 	QByteArray hgvs_p;
+	QSet<QByteArray> flags;
 	QByteArray domain;
 
 	QByteArray toString(char sep) const;
@@ -223,7 +225,8 @@ public:
 		return parseTranscriptString(annotations()[column_index]);
 	}
 
-	static QList<VariantTranscript> parseTranscriptString(QByteArray text, bool allow_old_format_with_7_columns=false);
+	///Parses current nine-field annotations and legacy seven/eight-field annotations.
+	static QList<VariantTranscript> parseTranscriptString(QByteArray text);
 
 	///Returns a variant extracted from user input text. Throws an exception, if the text cannot be parsed.
 	///Note: this function does not test if the variant is valid. Do that using checkValid(...) if necessary.

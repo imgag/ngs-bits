@@ -156,6 +156,66 @@ private:
 		S_EQUAL(variants[0].annotations()[variants.annotationIndexByName("GSvar_score_explanations")], result.score_explanations[0].join(" "));
 	}
 
+	TEST_METHOD(transcript_tags)
+	{
+		VariantList variants;
+		variants.load(TESTDATA("data_in/VariantScores_in1.GSvar.gz"));
+		variants.resize(1);
+		variants[0].annotations()[variants.annotationIndexByName("classification")] = "5";
+		variants[0].annotations()[variants.getSampleHeader().sampleColumns(true)[0]] = "het";
+		variants[0].annotations()[variants.annotationIndexByName("SpliceAi")].clear();
+		int i_coding = variants.annotationIndexByName("coding_and_splicing");
+		QByteArray first = "TEST_GENE:ENST00000247087.10:missense_variant:MODERATE:exon5/6:c.2803G>A:p.Ala935Thr:";
+		QByteArray second = first;
+		second.replace("ENST00000247087.10", "ENST00000247088.1");
+		variants[0].annotations()[i_coding] = first;
+		QHash<Phenotype, GeneSet> phenotype_genes;
+		phenotype_genes[Phenotype("HP0000001", "All")] = GeneSet();
+		VariantScores::Parameters parameters;
+		double baseline = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0];
+		IS_TRUE(baseline>=0);
+		//Individual flags, overlapping flags, unknown flags and legacy domain annotations.
+		QByteArrayList tags{"", "GB", "UNKNOWN", "DOMAIN_MS", "EC", "GP", "GB&EC&GP", "MS", "MC", "GB&GP&EC&MS&MC"};
+		QList<double> bonuses{0.0, 0.0, 0.0, 0.0, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5};
+		for (int i=0; i<tags.count(); ++i)
+		{
+			//Current GSvar has flags in field 8 and a separate Pfam field 9.
+			variants[0].annotations()[i_coding] = first + tags[i] + ":PF00069";
+			VariantScores::Result result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+			F_EQUAL(result.scores[0], (baseline + bonuses[i]));
+			int relevance_count = 0;
+			for (const QByteArray& explanation : result.score_explanations[0])
+			{
+				if (explanation.startsWith("transcript_relevance:")) ++relevance_count;
+			}
+			I_EQUAL(relevance_count, (bonuses[i]>0 ? 1 : 0));
+		}
+		//Empty Pfam and nonempty Pfam must give the same bonus.
+		for (const QByteArray& suffix : QByteArrayList{"MS:", "MS:PF00069"})
+		{
+			variants[0].annotations()[i_coding] = first + suffix;
+			F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], (baseline + 0.5));
+		}
+		variants[0].annotations()[i_coding] = first + ":MS";
+		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], baseline);
+		//In the legacy eight-field format, field 8 is a domain, not a flag.
+		variants[0].annotations()[i_coding] = first + "MS";
+		F_EQUAL(VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters).scores[0], baseline);
+		//The bonus can select a transcript, but must not accumulate across transcripts.
+		variants[0].annotations()[i_coding] = first + "EC:," + second + "MS:PF00069";
+		VariantScores::Result result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], (baseline + 0.5));
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247088.1]");
+		IS_TRUE(result.score_explanations[0].contains("transcript_relevance:0.5"));
+		//A lower-impact tagged transcript must not donate its bonus to the winner.
+		second.replace(":MODERATE:", ":LOW:");
+		variants[0].annotations()[i_coding] = first + ":," + second + "MS:";
+		result = VariantScores::score("GSvar_v3", variants, phenotype_genes, parameters);
+		F_EQUAL(result.scores[0], baseline);
+		S_EQUAL(result.score_explanations[0][0], "[ENST00000247087.10]");
+		IS_FALSE(result.score_explanations[0].contains("transcript_relevance:0.5"));
+	}
+
 	TEST_METHOD(spliceai_impact)
 	{
 		VariantList variants;

@@ -1412,7 +1412,7 @@ QPair<int, int> Variant::indelRegion(const Chromosome& chr, int start, int end, 
 	return qMakePair(start_orig, end_orig);
 }
 
-QList<VariantTranscript> Variant::parseTranscriptString(QByteArray text, bool allow_old_format_with_7_columns)
+QList<VariantTranscript> Variant::parseTranscriptString(QByteArray text)
 {
 	QList<VariantTranscript> output;
 
@@ -1422,10 +1422,9 @@ QList<VariantTranscript> Variant::parseTranscriptString(QByteArray text, bool al
 		if (transcript.isEmpty()) continue;
 
 		QList<QByteArray> parts = transcript.split(':');
-		if (allow_old_format_with_7_columns) parts << "";
-		if (parts.count()<8)
+		if (parts.count()<7 || parts.count()>9)
 		{
-			THROW(ProgrammingException, "Could not split transcript information from 'coding_and_splicing' column to 8 parts. " + QString::number(parts.count()) + " parts found in: " + transcript);
+			THROW(ProgrammingException, "Could not split transcript information from 'coding_and_splicing' column to 7, 8 or 9 parts. " + QString::number(parts.count()) + " parts found in: " + transcript);
 		}
 
 		VariantTranscript trans;
@@ -1436,7 +1435,19 @@ QList<VariantTranscript> Variant::parseTranscriptString(QByteArray text, bool al
 		trans.exon = parts[4].trimmed();
 		trans.hgvs_c = parts[5].trimmed();
 		trans.hgvs_p = parts[6].trimmed();
-		trans.domain = parts[7].trimmed();
+		if (parts.count()==9)
+		{
+			for (const QByteArray& flag : parts[7].split('&'))
+			{
+				QByteArray trimmed = flag.trimmed();
+				if (!trimmed.isEmpty()) trans.flags.insert(trimmed);
+			}
+			trans.domain = parts[8].trimmed();
+		}
+		else if (parts.count()==8) //Legacy format: field 8 contains Pfam domains, without transcript flags.
+		{
+			trans.domain = parts[7].trimmed();
+		}
 
 		output << trans;
 	}
@@ -1446,7 +1457,9 @@ QList<VariantTranscript> Variant::parseTranscriptString(QByteArray text, bool al
 
 QByteArray VariantTranscript::toString(char sep) const
 {
-	return gene + sep + id + sep + type + sep + variantImpactToString(impact) + sep + exon + sep + hgvs_c + sep + hgvs_p + sep + domain;
+	QByteArrayList sorted_flags = flags.values();
+	std::sort(sorted_flags.begin(), sorted_flags.end());
+	return gene + sep + id + sep + type + sep + variantImpactToString(impact) + sep + exon + sep + hgvs_c + sep + hgvs_p + sep + sorted_flags.join('&') + sep + domain;
 }
 
 bool VariantTranscript::typeMatchesTerms(const OntologyTermCollection& terms) const
