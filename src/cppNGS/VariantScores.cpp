@@ -555,7 +555,5 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 - check for recurring variants in top 10 that are not flagged as causal
 - check for variants that are not in the top 20
 - optimize scores
-- HPO-gene scaling:
-	- for HPO-terms
-	- for OMIM, ClinVar, HGMD
+- gene match scaling: for HPO (HPO-gene) + for OMIM/ClinVar/HGMD (disease-gene)
 */
