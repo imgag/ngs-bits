@@ -551,9 +551,8 @@ VariantScores::Result VariantScores::score_GSvar_v3(const VariantList& variants,
 }
 /*
 //TODO Marc:
-- check which causal variants are filtered out in the prefilter and try to keep them (mosaic)
+- check for variants that are not in the top 10: pre-filtered, e.g. mosaic, or rank higher than 10
 - check for recurring variants in top 10 that are not flagged as causal
-- check for variants that are not in the top 20
 - optimize scores
 - gene match scaling: for HPO (HPO-gene) + for OMIM/ClinVar/HGMD (disease-gene)
 */
